@@ -188,3 +188,7 @@ known-third-party = [
 
 [tool.ruff.lint.pyupgrade]
 keep-runtime-typing = true
+
+[tool.codespell]
+# te 是 typing_extensions 的别名; dependant 是上游沿用的英式拼写
+ignore-words-list = "te,dependant,re-used"

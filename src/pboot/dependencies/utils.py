@@ -131,7 +131,9 @@ def ensure_multipart_is_installed() -> None:
             assert __version__
             try:
                 # parse_options_header is only available in the right multipart
-                from multipart.multipart import parse_options_header  # type: ignore[import-untyped]
+                from multipart.multipart import (
+                    parse_options_header,  # type: ignore[import-untyped]
+                )
 
                 assert parse_options_header
             except ImportError:
