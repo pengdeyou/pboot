@@ -49,7 +49,7 @@ class JSONProvider:
     """
 
     def __init__(self, app: Pboot | None = None) -> None:
-        self._app: Pboot | None = None if app is None else weakref.proxy(app)
+        self._app: Pboot | None = None if app is None else weakref.proxy(app)  # type: ignore[assignment]
 
     def dumps(self, obj: t.Any, **kwargs: t.Any) -> str:
         """Serialize data as JSON."""
@@ -67,7 +67,7 @@ class JSONProvider:
         """Deserialize JSON data from a file."""
         return self.loads(fp.read(), **kwargs)
 
-    def response(self, *args: t.Any, **kwargs: t.Any) -> JSONResponse:
+    def response(self, *args: t.Any, **kwargs: t.Any) -> Response:
         """Create a JSON response.
 
         Either positional or keyword arguments can be given, not both.

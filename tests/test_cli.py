@@ -35,9 +35,12 @@ def test_help(cli_runner):
     assert "shell" in result.output
 
 
-def test_version_option_missing(cli_runner):
+def test_version_option(cli_runner):
+    from pboot.cli import get_version
+
     result = cli_runner.invoke(cli, ["--version"])
-    assert result.exit_code != 0
+    assert result.exit_code == 0
+    assert get_version() in result.output
 
 
 def test_prepare_import():
@@ -101,3 +104,37 @@ def test_routes_command_lists_included_router(app_module, cli_runner):
     result = cli_runner.invoke(cli, ["--app", app_module, "routes"])
     assert result.exit_code == 0
     assert "index" in result.output
+
+
+def test_resolve_import_string(app_module):
+    from pboot.cli import resolve_import_string
+
+    import_string, is_factory = resolve_import_string(app_module)
+    assert import_string == f"{app_module}:app"
+    assert is_factory is False
+
+    import_string, is_factory = resolve_import_string(f"{app_module}:app")
+    assert import_string == f"{app_module}:app"
+    assert is_factory is False
+
+
+def test_resolve_import_string_with_factory(app_module):
+    import importlib
+
+    from pboot.cli import resolve_import_string
+
+    module = importlib.import_module(app_module)
+    module.create_app = lambda: module.app
+
+    import_string, is_factory = resolve_import_string(f"{app_module}:create_app")
+    assert import_string == f"{app_module}:create_app"
+    assert is_factory is True
+
+
+def test_find_app_attribute(app_module):
+    import importlib
+
+    from pboot.cli import find_app_attribute
+
+    module = importlib.import_module(app_module)
+    assert find_app_attribute(module) == "app"

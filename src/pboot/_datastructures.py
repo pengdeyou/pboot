@@ -7,11 +7,11 @@ WSGI-oriented Werkzeug package.
 from __future__ import annotations
 
 import typing as t
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from email.utils import format_datetime
 
 
-class CallbackDict(dict):  # type: ignore[type-arg]
+class CallbackDict(dict[str, t.Any]):
     """A dict that calls a function passed every time it is modified.
 
     :param initial: The initial value for the dict.
@@ -21,7 +21,7 @@ class CallbackDict(dict):  # type: ignore[type-arg]
     def __init__(
         self,
         initial: t.Mapping[str, t.Any] | None = None,
-        on_update: t.Callable[[CallbackDict], t.Any] | None = None,
+        on_update: t.Callable[[t.Any], t.Any] | None = None,
     ) -> None:
         super().__init__(initial or ())
         self.on_update = on_update
@@ -34,7 +34,7 @@ class CallbackDict(dict):  # type: ignore[type-arg]
         super().__delitem__(key)
         self._on_update()
 
-    def update(self, *args: t.Any, **kwargs: t.Any) -> None:  # type: ignore[override]
+    def update(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().update(*args, **kwargs)
         self._on_update()
 
@@ -62,10 +62,13 @@ class CallbackDict(dict):  # type: ignore[type-arg]
             self.on_update(self)
 
 
-def http_date(dt: datetime | None = None) -> str:
-    """Format a datetime as an HTTP date string."""
+def http_date(dt: datetime | date | None = None) -> str:
+    """Format a datetime or a date as an HTTP date string."""
     if dt is None:
         dt = datetime.now(UTC)
+    elif not isinstance(dt, datetime):
+        # 只有日期没有时间, 按当天零点处理。
+        dt = datetime(dt.year, dt.month, dt.day, tzinfo=UTC)
     elif dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return format_datetime(dt, usegmt=True)

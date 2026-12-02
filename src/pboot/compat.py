@@ -173,6 +173,10 @@ class PbootRouter(APIRouter):
     def add_api_route(self, path: str, endpoint: t.Any, **kwargs: t.Any) -> None:
         if "<" in path:
             app = self.dependency_overrides_provider
+
+            if app is None:  # pragma: no cover
+                return super().add_api_route(path, endpoint, **kwargs)
+
             methods = kwargs.get("methods") or ["GET"]
             app.add_url_rule(path, view_func=endpoint, methods=methods)
             return
@@ -188,10 +192,11 @@ class PbootAPIRoute(APIRoute):
     def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
         super().__init__(*args, **kwargs)
         self.pboot_blueprints: list[str] = []
+        self.pboot_automatic_options: bool = False
 
     def get_route_handler(
         self,
-    ) -> t.Callable[[StarletteRequest], t.Awaitable[Response]]:
+    ) -> t.Callable[[StarletteRequest], t.Coroutine[t.Any, t.Any, Response]]:
         original_route_handler = super().get_route_handler()
 
         async def pboot_route_handler(request: StarletteRequest) -> Response:
@@ -384,7 +389,41 @@ class PbootCompatMixin:
 
     This mixin is used by :class:`pboot.app.Pboot`, which combines it with
     the Pboot (FastAPI) core.
+
+    The attributes and methods of the core class are declared below, so
+    that type checkers know they are available.
     """
+
+    if t.TYPE_CHECKING:  # pragma: no cover
+        from starlette.types import ASGIApp
+
+        router: APIRouter
+        import_name: str
+        debug: bool
+        state: t.Any
+        title: str
+        version: str
+
+        def add_middleware(self, middleware: type[t.Any], **kwargs: t.Any) -> None: ...
+
+        def mount(self, path: str, app: ASGIApp, name: str | None = None) -> None: ...
+
+        def url_path_for(self, name: str, /, **path_params: t.Any) -> t.Any: ...
+
+        def add_exception_handler(
+            self,
+            exc_class_or_status_code: int | type[Exception],
+            handler: t.Callable[..., t.Any],
+        ) -> None: ...
+
+        def add_route(
+            self,
+            path: str,
+            route: t.Callable[..., t.Any],
+            methods: t.Iterable[str] | None = None,
+            name: str | None = None,
+            include_in_schema: bool = True,
+        ) -> None: ...
 
     #: The class used to create the configuration.
     config_class: t.ClassVar[type[Config]] = Config
@@ -402,7 +441,7 @@ class PbootCompatMixin:
     def _init_compat(self) -> None:
         self.app_root_path = self._find_app_root_path()
         self.config = self.make_config()
-        self.json: JSONProvider = self.json_provider_class(self)
+        self.json: JSONProvider = self.json_provider_class(t.cast("Pboot", self))
         self.session_interface: SessionInterface = self.session_interface_class()
 
         self.before_request_funcs: dict[str | None, list[t.Callable[..., t.Any]]] = {}
@@ -517,7 +556,7 @@ class PbootCompatMixin:
         from .logging import create_logger
 
         if not hasattr(self, "_logger"):
-            self._logger = create_logger(self)
+            self._logger = create_logger(t.cast("Pboot", self))
         return self._logger
 
     @property
@@ -551,7 +590,7 @@ class PbootCompatMixin:
             "loader": self.create_global_jinja_loader(),
             "autoescape": self.select_jinja_autoescape(),
         }
-        env = Environment(self, **options)
+        env = Environment(t.cast("Pboot", self), **options)
         env.globals.update(
             url_for=url_for,
             get_flashed_messages=get_flashed_messages,
@@ -564,7 +603,7 @@ class PbootCompatMixin:
 
     def create_global_jinja_loader(self) -> DispatchingJinjaLoader:
         """Create the loader that looks in the app and blueprint folders."""
-        return DispatchingJinjaLoader(self)
+        return DispatchingJinjaLoader(t.cast("Pboot", self))
 
     def select_jinja_autoescape(self) -> t.Callable[[str | None], bool]:
         """Return the autoescape policy for templates."""
@@ -656,7 +695,7 @@ class PbootCompatMixin:
             name=endpoint,
         )
 
-        route = self.router.routes[-1]
+        route = t.cast("PbootAPIRoute", self.router.routes[-1])
         route.pboot_blueprints = list(options.get("pboot_blueprints", []))
         route.pboot_automatic_options = bool(automatic_options)
 
@@ -892,7 +931,7 @@ class PbootCompatMixin:
 
     def register_blueprint(self, blueprint: Blueprint, **options: t.Any) -> None:
         """Register a blueprint on the application."""
-        blueprint.register(self, options)
+        blueprint.register(t.cast("Pboot", self), options)
 
     def iter_blueprints(self) -> t.ValuesView[Blueprint]:
         """Return the registered blueprints."""
@@ -906,7 +945,7 @@ class PbootCompatMixin:
         Use it with a ``with`` statement to make the application context
         available.
         """
-        return AppContext(self)
+        return AppContext(t.cast("Pboot", self))
 
     def test_request_context(
         self, path: str = "/", method: str = "GET", **kwargs: t.Any
@@ -914,7 +953,7 @@ class PbootCompatMixin:
         """Create a request context for testing."""
         scope = self._build_scope(path, method, **kwargs)
         request = PbootRequest(scope)
-        return AppContext(self, request)
+        return AppContext(t.cast("Pboot", self), request)
 
     def _build_scope(
         self, path: str = "/", method: str = "GET", **kwargs: t.Any
@@ -973,13 +1012,13 @@ class PbootCompatMixin:
         """Create a test client for the application."""
         from .testing import PbootClient
 
-        return PbootClient(self, **kwargs)
+        return PbootClient(t.cast("Pboot", self), **kwargs)
 
     def test_cli_runner(self, **kwargs: t.Any) -> t.Any:
         """Create a CLI runner for testing the command line interface."""
         from .testing import PbootCliRunner
 
-        return PbootCliRunner(self, **kwargs)
+        return PbootCliRunner(t.cast("Pboot", self), **kwargs)
 
     # -- running ---------------------------------------------------------
 

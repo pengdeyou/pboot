@@ -78,7 +78,7 @@ class View:
             view.__name__ = name
             view.__module__ = cls.__module__
             for decorator in cls.decorators:
-                view = decorator(view)  # type: ignore[assignment]
+                view = decorator(view)
 
         # Attach the view class to the view function, so that it can be
         # replaced for testing purposes and debugging.

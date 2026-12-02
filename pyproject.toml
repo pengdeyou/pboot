@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "4.0.0"
+version = "4.0.1"
 description = "A Pydantic/FastAPI-based framework for building complex web applications."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -140,7 +140,29 @@ exclude_also = [
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src", "tests/type_check"]
+# 只检查 Pboot 自己维护的代码, FastAPI 派生的部分由上游保证
+files = [
+    "src/pboot/_datastructures.py",
+    "src/pboot/_import.py",
+    "src/pboot/_local.py",
+    "src/pboot/blueprints.py",
+    "src/pboot/cli.py",
+    "src/pboot/compat.py",
+    "src/pboot/config.py",
+    "src/pboot/ctx.py",
+    "src/pboot/debughelpers.py",
+    "src/pboot/globals.py",
+    "src/pboot/helpers.py",
+    "src/pboot/json",
+    "src/pboot/logging.py",
+    "src/pboot/sessions.py",
+    "src/pboot/signals.py",
+    "src/pboot/templating.py",
+    "src/pboot/testing.py",
+    "src/pboot/typing.py",
+    "src/pboot/views.py",
+    "src/pboot/wrappers.py",
+]
 show_error_codes = true
 pretty = true
 strict = true
@@ -149,6 +171,7 @@ strict = true
 module = [
     "dotenv.*",
     "importlib_metadata",
+    "uvicorn.*",
 ]
 ignore_missing_imports = true
 

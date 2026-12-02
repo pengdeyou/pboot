@@ -5,7 +5,7 @@ Flask-style application API: application contexts, sessions, templates,
 blueprints, signals, a test client and a command line interface.
 """
 
-__version__ = "4.0.0"
+__version__ = "4.0.1"
 
 from starlette import status as status
 

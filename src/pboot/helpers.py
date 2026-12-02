@@ -14,7 +14,7 @@ from starlette.responses import (
     StreamingResponse,
 )
 
-from .globals import current_app, session
+from .globals import current_app, get_current_app, session
 from .json.provider import DefaultJSONProvider
 from .signals import message_flashed
 
@@ -54,7 +54,7 @@ def stream_with_context(
         return generator  # type: ignore[return-value]
 
     async def wrapper() -> t.AsyncGenerator[t.AnyStr, None]:
-        for item in generator:  # type: ignore[union-attr]
+        for item in generator:
             yield item
 
     return wrapper()
@@ -83,7 +83,7 @@ def make_response(*args: t.Any) -> Response:
 
     if isinstance(args, (dict, list)):
         provider = current_app.json if current_app else _default_json_provider
-        return provider.response(args)  # type: ignore[no-any-return]
+        return provider.response(args)
 
     if hasattr(args, "__aiter__"):
         return StreamingResponse(args)
@@ -134,7 +134,7 @@ def url_for(endpoint: str, **values: t.Any) -> str:
         # endpoint names.
         pass
 
-    return current_app.url_for(endpoint, **values)  # type: ignore[no-any-return]
+    return current_app.url_for(endpoint, **values)
 
 
 def redirect(location: str, code: int = 303) -> RedirectResponse:
@@ -147,12 +147,23 @@ def redirect(location: str, code: int = 303) -> RedirectResponse:
 def abort(code: int, *args: t.Any, **kwargs: t.Any) -> t.NoReturn:
     """Raise an HTTP exception for the given status code."""
     if isinstance(code, Response):
-        raise HTTPException(status_code=code.status_code, detail=code.body)
+        body = code.body
+        if isinstance(body, bytes):
+            detail: str = body.decode("utf-8", "replace")
+        elif isinstance(body, str):
+            detail = body
+        else:
+            detail = ""
+        raise HTTPException(status_code=code.status_code, detail=detail)
 
     if not args:
         raise HTTPException(status_code=code)
 
-    raise HTTPException(status_code=code, detail=args[0])
+    detail = args[0]
+    if not isinstance(detail, str):
+        detail = detail.decode("utf-8", "replace")
+
+    raise HTTPException(status_code=code, detail=detail)
 
 
 def get_template_attribute(template_name: str, attribute: str) -> t.Any:
@@ -175,9 +186,7 @@ def flash(message: str, category: str = "message") -> None:
     flashes.append((category, message))
     session["_flashes"] = flashes
     session.modified = True
-    message_flashed.send(
-        current_app._get_current_object(), message=message, category=category
-    )
+    message_flashed.send(get_current_app(), message=message, category=category)
 
 
 def get_flashed_messages(

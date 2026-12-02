@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import typing as t
 
-from jinja2 import BaseLoader, TemplateNotFound
+from jinja2 import BaseLoader, Template, TemplateNotFound
 from jinja2 import Environment as BaseEnvironment
 from starlette.templating import Jinja2Templates as Jinja2Templates  # noqa
 
@@ -157,6 +157,7 @@ async def stream_template_string(
 
 __all__ = [
     "DispatchingJinjaLoader",
+    "Template",
     "Environment",
     "Jinja2Templates",
     "render_template",

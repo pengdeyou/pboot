@@ -6,7 +6,7 @@ import typing as t
 
 from jinja2.loaders import BaseLoader
 
-from .globals import _cv_app
+from .ctx import _cv_app
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
@@ -101,7 +101,7 @@ def explain_template_loading_attempts(
     total_found = 0
     blueprint = None
 
-    if (ctx := _cv_app.get(None)) is not None and ctx.has_request:
+    if (ctx := _cv_app.get(None)) is not None and ctx.request is not None:
         blueprint = ctx.request.blueprint
 
     for idx, (srcobj, loader, triple) in enumerate(attempts):

@@ -38,5 +38,7 @@ jobs:
         run: uv sync --all-extras --all-groups
       - name: Check the PyPI classifiers
         run: uv run python tools/check-classifiers.py
+      - name: Type check
+        run: uv run mypy
       - name: Run the tests
         run: uv run pytest -q

@@ -402,3 +402,49 @@ def test_open_resource(app, tmp_dir):
 
 def test_instance_path(app):
     assert isinstance(app.instance_path, str)
+
+
+def test_response_status_string(app, client):
+    from pboot.wrappers import Response
+
+    assert Response("x", status_code=201).status == "201 Created"
+    assert Response("x", status_code=404).status == "404 Not Found"
+    # 非标准状态码也不应该抛异常。
+    assert Response("x", status_code=599).status.startswith("599")
+
+
+def test_url_defaults_on_blueprint(app, client):
+    from pboot import Blueprint
+
+    bp = Blueprint("bp", __name__)
+
+    @bp.url_defaults
+    def defaults(endpoint, values):
+        if endpoint.endswith("target"):
+            values.setdefault("item_id", 7)
+        return values
+
+    @bp.route("/items/<int:item_id>")
+    async def target(item_id):
+        return str(item_id)
+
+    app.register_blueprint(bp)
+
+    assert client.get("/items/3").data == b"3"
+    assert app.url_for("bp.target") == "/items/7"
+
+
+def test_logger_can_emit(app):
+    import logging
+
+    from pboot.logging import default_handler
+
+    record = logging.LogRecord("pboot", logging.INFO, "f", 1, "msg", None, None)
+    default_handler.emit(record)
+
+
+def test_json_serializes_date(app):
+    import datetime
+
+    with app.app_context():
+        assert "2024" in app.json.dumps(datetime.date(2024, 1, 1))

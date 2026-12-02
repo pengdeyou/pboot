@@ -15,8 +15,6 @@ from ._datastructures import CallbackDict
 from .json.tag import TaggedJSONSerializer
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    import typing_extensions as te
-
     from .app import Pboot
     from .wrappers import Request
 
@@ -48,7 +46,7 @@ class SessionMixin(MutableMapping[str, t.Any]):
     """
 
 
-class SecureCookieSession(CallbackDict, SessionMixin):  # type: ignore[type-arg]
+class SecureCookieSession(CallbackDict, SessionMixin):
     """Base class for sessions based on signed cookies.
 
     This session backend will set the :attr:`modified` and :attr:`accessed`
@@ -58,7 +56,7 @@ class SecureCookieSession(CallbackDict, SessionMixin):  # type: ignore[type-arg]
     modified = False
 
     def __init__(self, initial: c.Mapping[str, t.Any] | None = None) -> None:
-        def on_update(self: te.Self) -> None:
+        def on_update(self: SecureCookieSession) -> None:
             self.modified = True
 
         super().__init__(initial, on_update)
@@ -236,7 +234,9 @@ class SecureCookieSessionInterface(SessionInterface):
         path = self.get_cookie_path(app)
         secure = self.get_cookie_secure(app)
         partitioned = self.get_cookie_partitioned(app)
-        samesite = self.get_cookie_samesite(app)
+        samesite = t.cast(
+            't.Literal["lax", "strict", "none"] | None', self.get_cookie_samesite(app)
+        )
         httponly = self.get_cookie_httponly(app)
 
         # If the session is modified to be empty, remove the cookie.

@@ -22,7 +22,7 @@ def dumps(obj: t.Any, **kwargs: t.Any) -> str:
     ``app.json.dumps()`` method, otherwise it will use :func:`json.dumps`.
     """
     if current_app:
-        return current_app.json.dumps(obj, **kwargs)  # type: ignore[no-any-return]
+        return current_app.json.dumps(obj, **kwargs)
 
     return _json.dumps(obj, **kwargs)
 
@@ -78,4 +78,4 @@ def jsonify(*args: t.Any, **kwargs: t.Any) -> Response:
     else:
         payload = kwargs
 
-    return current_app.json.response(payload, **response_kwargs)  # type: ignore[no-any-return]
+    return current_app.json.response(payload, **response_kwargs)

@@ -96,14 +96,14 @@ class Blueprint:
         self.teardown_appcontext_funcs: list[t.Callable[..., t.Any]] = []
         self.template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
         self.url_value_preprocessors: list[t.Callable[..., t.Any]] = []
-        self.url_defaults: list[t.Callable[..., t.Any]] = []
+        self.url_defaults_funcs: list[t.Callable[..., t.Any]] = []
         self.error_handlers: dict[int | type[Exception], t.Callable[..., t.Any]] = {}
 
         self.app_template_context_processors: list[
             t.Callable[[], dict[str, t.Any]]
         ] = []
         self.app_url_value_preprocessors: list[t.Callable[..., t.Any]] = []
-        self.app_url_defaults: list[t.Callable[..., t.Any]] = []
+        self.app_url_defaults_funcs: list[t.Callable[..., t.Any]] = []
         self.app_error_handlers: dict[
             int | type[Exception], t.Callable[..., t.Any]
         ] = {}
@@ -237,7 +237,7 @@ class Blueprint:
 
     def url_defaults(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
         """Register a URL defaults provider."""
-        self.url_defaults.append(f)
+        self.url_defaults_funcs.append(f)
         return f
 
     def errorhandler(
@@ -393,7 +393,9 @@ class Blueprint:
         app.url_value_preprocessors.setdefault(full_name, []).extend(
             self.url_value_preprocessors
         )
-        app.url_default_functions.setdefault(full_name, []).extend(self.url_defaults)
+        app.url_default_functions.setdefault(full_name, []).extend(
+            self.url_defaults_funcs
+        )
 
         for code_or_exception, f in self.error_handlers.items():
             app.register_error_handler(code_or_exception, f)

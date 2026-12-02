@@ -1,3 +1,31 @@
+Version 4.0.1
+-------------
+
+Released 2026-12-02
+
+-   Fix ``Response.status`` raising ``AttributeError``. Starlette's response
+    has no ``reason_phrase``, the standard HTTP reason phrase is used
+    instead.
+
+-   Fix ``Blueprint.url_defaults`` being shadowed by the instance attribute
+    of the same name, which made calling it raise ``TypeError``.
+
+-   Fix JSON serialization of ``datetime.date`` values, which raised
+    ``AttributeError`` in ``http_date``.
+
+-   Fix the default logging handler, which was given the error stream
+    function instead of the stream itself, so every log record failed.
+
+-   Fix ``pboot run --reload``, which required the ``--app`` value to be
+    given as ``module:attribute``. A plain module name is resolved
+    automatically now, and application factories are supported.
+
+-   Add ``pboot --version``.
+
+-   Type check the Pboot specific code with mypy in strict mode, and keep
+    the public API of Pboot 3.x importable from ``pboot.app``,
+    ``pboot.typing``, ``pboot.debughelpers`` and ``pboot.sansio``.
+
 Version 4.0.0
 -------------
 

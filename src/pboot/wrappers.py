@@ -8,7 +8,9 @@ Flask-style attributes that application code expects.
 from __future__ import annotations
 
 import typing as t
+from http import HTTPStatus
 
+from starlette.exceptions import HTTPException as HTTPException
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 
@@ -67,15 +69,23 @@ class Request(StarletteRequest):
         """The server address of the request."""
         return self.scope.get("server")
 
-    async def values(self) -> dict[str, t.Any]:
-        """The combined query parameters and form data."""
+    async def values(self) -> dict[str, t.Any]:  # type: ignore[override]
+        """The combined query parameters and form data.
+
+        This intentionally overrides the ``Mapping.values`` method of the
+        base class, to provide the Flask style behaviour.
+        """
+        values: dict[str, t.Any] = {}
+        values.update(self.query_params)
+
         try:
             form = await self.form()
         except Exception:
-            form = {}
-        values: dict[str, t.Any] = {}
-        values.update(self.query_params)
-        values.update(form)
+            form = None
+
+        if form is not None:
+            values.update(form)
+
         return values
 
     async def files(self) -> dict[str, UploadFile]:
@@ -86,12 +96,12 @@ class Request(StarletteRequest):
     @property
     def endpoint(self) -> str | None:
         """The name of the matched endpoint, if any."""
-        return self.scope.get("pboot_endpoint")  # type: ignore[no-any-return]
+        return self.scope.get("pboot_endpoint")
 
     @property
     def blueprint(self) -> str | None:
         """The name of the matched blueprint, if any."""
-        return self.scope.get("pboot_blueprint")  # type: ignore[no-any-return]
+        return self.scope.get("pboot_blueprint")
 
     @property
     def blueprints(self) -> list[str]:
@@ -101,7 +111,7 @@ class Request(StarletteRequest):
     @property
     def url_rule(self) -> str | None:
         """The rule of the matched route, if any."""
-        return self.scope.get("pboot_url_rule")  # type: ignore[no-any-return]
+        return self.scope.get("pboot_url_rule")
 
     @property
     def view_args(self) -> dict[str, t.Any]:
@@ -127,7 +137,12 @@ class Response(StarletteResponse):
     @property
     def status(self) -> str:
         """The status as a string, such as ``"200 OK"``."""
-        return f"{self.status_code} {self.reason_phrase}"
+        try:
+            phrase = HTTPStatus(self.status_code).phrase
+        except ValueError:
+            phrase = ""
+
+        return f"{self.status_code} {phrase}".strip()
 
     @property
     def is_streaming(self) -> bool:
@@ -139,4 +154,4 @@ class Response(StarletteResponse):
 RequestBase = StarletteRequest
 ResponseBase = StarletteResponse
 
-__all__ = ["Request", "RequestBase", "Response", "ResponseBase"]
+__all__ = ["HTTPException", "Request", "RequestBase", "Response", "ResponseBase"]

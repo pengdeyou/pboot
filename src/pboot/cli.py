@@ -78,6 +78,48 @@ def prepare_import(path: str) -> str:
     return path
 
 
+def find_app_attribute(module: t.Any) -> str:
+    """Find the name of the application attribute in the given module."""
+    from .app import Pboot
+
+    for name in ("app", "application"):
+        candidate = getattr(module, name, None)
+
+        if isinstance(candidate, Pboot):
+            return name
+
+    for name in dir(module):
+        candidate = getattr(module, name, None)
+
+        if isinstance(candidate, Pboot):
+            return name
+
+    raise NoAppException(
+        "Failed to find a Pboot application in the given module. Use"
+        " 'Pboot(__name__)' or name the application 'app'."
+    )
+
+
+def resolve_import_string(import_string: str) -> tuple[str, bool]:
+    """Normalize an import string to the ``module:attribute`` form.
+
+    :return: The import string and whether the attribute is a factory.
+    """
+    from .app import Pboot
+
+    module_name, _, attr_name = import_string.partition(":")
+
+    if attr_name:
+        module = importlib.import_module(module_name)
+        candidate = getattr(module, attr_name, None)
+        is_factory = not isinstance(candidate, Pboot) and callable(candidate)
+        return import_string, is_factory
+
+    module = importlib.import_module(module_name)
+    attr_name = find_app_attribute(module)
+    return f"{module_name}:{attr_name}", False
+
+
 def load_app(import_string: str) -> Pboot:
     """Load the application from the given import string."""
     import_string = prepare_import(import_string)
@@ -105,7 +147,7 @@ def load_app(import_string: str) -> Pboot:
                 f"{import_string!r} does not look like a Pboot application."
             )
 
-        return app  # type: ignore[return-value]
+        return t.cast("Pboot", app)
 
     return find_best_app(module)
 
@@ -291,11 +333,11 @@ class PbootGroup(click.Group):
         if ctx.obj and isinstance(ctx.obj, dict):
             name = ctx.obj.get("import_name")
             if name:
-                return name
+                return t.cast("str", name)
 
         name = ctx.params.get("import_name") if ctx.params else None
         if name:
-            return name
+            return t.cast("str", name)
 
         return os.environ.get("PBOOT_APP")
 
@@ -333,7 +375,7 @@ class PbootGroup(click.Group):
         if app_cli is None:  # pragma: no cover
             return None
 
-        return app_cli.get_command(ctx, name)
+        return t.cast("click.Command | None", app_cli.get_command(ctx, name))
 
     def list_commands(self, ctx: click.Context) -> list[str]:
         """List the commands, including the ones registered on the app."""
@@ -365,7 +407,26 @@ class PbootGroup(click.Group):
                 self.add_command(cmd, name)
 
 
-@click.group(cls=PbootGroup, context_settings={"help_option_names": ["-h", "--help"]})
+def get_version() -> str:
+    """Return the version of Pboot."""
+    from . import __version__
+
+    return __version__
+
+
+def version_option() -> t.Callable[[t.Callable[..., t.Any]], t.Callable[..., t.Any]]:
+    """A click option that shows the version and exits."""
+    option: t.Callable[[t.Callable[..., t.Any]], t.Callable[..., t.Any]] = (
+        click.version_option(version=get_version(), prog_name="pboot")
+    )
+    return option
+
+
+@click.group(
+    cls=PbootGroup,
+    context_settings={"help_option_names": ["-h", "--help"]},
+    invoke_without_command=False,
+)
 @click.option(
     "--app",
     "import_name",
@@ -379,6 +440,7 @@ class PbootGroup(click.Group):
     envvar="PBOOT_DEBUG",
     help="Run with debug mode.",
 )
+@version_option()
 @click.pass_context
 def main(ctx: click.Context, import_name: str | None, debug: bool | None) -> None:
     """The Pboot command line interface."""
@@ -434,13 +496,20 @@ def run_command(
                 "Reloading requires the application to be importable by name."
             )
 
+        # uvicorn 的重载模式需要 "module:attribute" 形式的导入字符串,
+        # 工厂函数还需要 factory=True。
+        try:
+            import_string, is_factory = resolve_import_string(import_string)
+        except NoAppException as e:
+            raise click.ClickException(str(e)) from None
+
         uvicorn.run(
             import_string,
             host=host,
             port=port,
             reload=True,
             workers=workers,
-            factory=False,
+            factory=is_factory,
         )
     else:
         uvicorn.run(app, host=host, port=port, workers=workers)
@@ -530,7 +599,11 @@ __all__ = [
     "load_dotenv",
     "locate_app",
     "main",
+    "find_app_attribute",
+    "get_version",
     "prepare_import",
+    "resolve_import_string",
     "show_server_banner",
+    "version_option",
     "with_appcontext",
 ]

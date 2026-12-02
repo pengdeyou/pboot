@@ -28,18 +28,18 @@ class PbootResponse:
     @property
     def data(self) -> bytes:
         """The raw response body."""
-        return self._response.content
+        return bytes(self._response.content)
 
     def get_data(self, as_text: bool = False) -> bytes | str:
         """Get the raw response body, optionally as text."""
         if as_text:
-            return self._response.text
-        return self._response.content
+            return str(self._response.text)
+        return bytes(self._response.content)
 
     @property
     def status_code(self) -> int:
         """The status code of the response."""
-        return self._response.status_code
+        return int(self._response.status_code)
 
     @property
     def status(self) -> str:
@@ -54,7 +54,7 @@ class PbootResponse:
     @property
     def text(self) -> str:
         """The response body as text."""
-        return self._response.text
+        return str(self._response.text)
 
     def json(self, **kwargs: t.Any) -> t.Any:
         """The response body parsed as JSON."""

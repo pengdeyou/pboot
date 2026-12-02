@@ -37,22 +37,27 @@ def _current_ctx() -> AppContext:
     return ctx
 
 
-class _AppContextProxy(LocalProxy):
+def get_current_app() -> Pboot:
+    """Return the current application object itself, not the proxy."""
+    return _current_ctx().app
+
+
+class _AppContextProxy(LocalProxy["AppContext"]):
     def _get_current_object(self) -> AppContext:
         return _current_ctx()
 
 
-class _CurrentAppProxy(LocalProxy):
+class _CurrentAppProxy(LocalProxy["Pboot"]):
     def _get_current_object(self) -> Pboot:
         return _current_ctx().app
 
 
-class _GlobalsProxy(LocalProxy):
+class _GlobalsProxy(LocalProxy["_AppCtxGlobals"]):
     def _get_current_object(self) -> _AppCtxGlobals:
         return _current_ctx().g
 
 
-class _RequestProxy(LocalProxy):
+class _RequestProxy(LocalProxy["Request"]):
     def _get_current_object(self) -> Request:
         ctx = _cv_app.get(None)
         if ctx is None or ctx.request is None:
@@ -60,7 +65,7 @@ class _RequestProxy(LocalProxy):
         return ctx.request
 
 
-class _SessionProxy(LocalProxy):
+class _SessionProxy(LocalProxy["SessionMixin"]):
     def _get_current_object(self) -> SessionMixin:
         ctx = _cv_app.get(None)
         if ctx is None or ctx.request is None:
@@ -78,7 +83,9 @@ current_app: Pboot = _CurrentAppProxy(lambda: _current_ctx().app, _no_app_msg)  
 g: _AppCtxGlobals = _GlobalsProxy(lambda: _current_ctx().g, _no_app_msg)  # type: ignore[assignment]
 
 #: The current request.
-request: Request = _RequestProxy(lambda: _current_ctx().request, _no_req_msg)  # type: ignore[assignment]
+request: Request = _RequestProxy(
+    lambda: t.cast("Request", _current_ctx().request), _no_req_msg
+)  # type: ignore[assignment]
 
 #: The current session.
 session: SessionMixin = _SessionProxy(lambda: _current_ctx().session, _no_req_msg)  # type: ignore[assignment]

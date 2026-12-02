@@ -292,12 +292,16 @@ class AppContext:
                 result = func(exc) if _accepts_exc(func) else func()
 
                 if inspect.isawaitable(result):
+                    # 用默认参数绑定, 避免闭包捕获到循环里的下一个 result。
+                    async def _await(value: t.Any = result) -> None:
+                        await value
+
                     try:
                         loop = asyncio.get_running_loop()
                     except RuntimeError:
-                        asyncio.run(result)
+                        asyncio.run(_await())
                     else:
-                        loop.create_task(result)
+                        loop.create_task(_await())
             except Exception:  # pragma: no cover
                 self.app.logger.exception("Error in teardown function")
 
