@@ -68,7 +68,7 @@ def test_from_prefixed_env_custom_prefix(app, monkeypatch):
 
 def test_from_pyfile(app, tmp_dir):
     path = tmp_dir / "config.py"
-    path.write_text("VALUE = 42\n")
+    path.write_text("VALUE = 42\n", encoding="utf-8")
 
     app.config.from_pyfile(str(path))
     assert app.config["VALUE"] == 42
@@ -80,7 +80,7 @@ def test_from_pyfile_missing(app, tmp_dir):
 
 def test_from_file_json(app, tmp_dir):
     path = tmp_dir / "config.json"
-    path.write_text(json.dumps({"VALUE": "json"}))
+    path.write_text(json.dumps({"VALUE": "json"}), encoding="utf-8")
 
     app.config.from_file(str(path), load=json.load)
     assert app.config["VALUE"] == "json"
@@ -88,7 +88,7 @@ def test_from_file_json(app, tmp_dir):
 
 def test_from_envvar(app, tmp_dir, monkeypatch):
     path = tmp_dir / "config.py"
-    path.write_text("VALUE = 'env'\n")
+    path.write_text("VALUE = 'env'\n", encoding="utf-8")
 
     monkeypatch.setenv("PBOOT_TEST_CONFIG", str(path))
     app.config.from_envvar("PBOOT_TEST_CONFIG")

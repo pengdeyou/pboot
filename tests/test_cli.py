@@ -15,13 +15,14 @@ def app_module(tmp_dir, monkeypatch):
     module_dir = tmp_dir / "apppkg"
     if not module_dir.exists():
         module_dir.mkdir()
-    (module_dir / "__init__.py").write_text("")
+    (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
         "from pboot import Pboot\n\n"
         "app = Pboot(__name__)\n\n"
         "@app.route('/')\n"
         "async def index():\n"
-        "    return 'index'\n"
+        "    return 'index'\n",
+        encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_dir))
     return "apppkg.main"

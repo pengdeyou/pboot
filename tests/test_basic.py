@@ -327,7 +327,7 @@ def test_app_is_asgi_app(app, client):
 def test_static_files(tmp_dir):
     static = tmp_dir / "static"
     static.mkdir()
-    (static / "file.txt").write_text("static content")
+    (static / "file.txt").write_text("static content", encoding="utf-8")
 
     app = Pboot("pboot_test")
     app.app_root_path = str(tmp_dir)
@@ -393,7 +393,7 @@ def test_url_defaults(app):
 
 
 def test_open_resource(app, tmp_dir):
-    (tmp_dir / "data.txt").write_text("content")
+    (tmp_dir / "data.txt").write_text("content", encoding="utf-8")
     app.app_root_path = str(tmp_dir)
 
     with app.open_resource("data.txt") as f:

@@ -1,3 +1,12 @@
+Version 4.0.5
+-------------
+
+Released 2026-12-03
+
+-   The command line interface now forces UTF-8 output, so that commands
+    with non-ASCII help text can be listed and run on Windows consoles,
+    which default to a legacy code page.
+
 Version 4.0.4
 -------------
 

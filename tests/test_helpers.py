@@ -109,7 +109,7 @@ def test_get_flashed_messages_with_categories(app, client):
 def test_send_file(app):
     tmp_path = pathlib.Path(tempfile.mkdtemp())
     path = tmp_path / "file.txt"
-    path.write_text("content")
+    path.write_text("content", encoding="utf-8")
 
     rv = send_file(path)
     assert rv.status_code == 200
@@ -118,7 +118,7 @@ def test_send_file(app):
 
 def test_send_from_directory(app):
     tmp_path = pathlib.Path(tempfile.mkdtemp())
-    (tmp_path / "file.txt").write_text("content")
+    (tmp_path / "file.txt").write_text("content", encoding="utf-8")
 
     rv = send_from_directory(tmp_path, "file.txt")
     assert rv.status_code == 200

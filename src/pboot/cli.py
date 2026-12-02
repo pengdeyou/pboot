@@ -422,6 +422,24 @@ def version_option() -> t.Callable[[t.Callable[..., t.Any]], t.Callable[..., t.A
     return option
 
 
+def _use_utf8_output() -> None:
+    """Make the console output UTF-8.
+
+    Windows consoles default to a legacy code page, which makes printing
+    non-ASCII text fail. Errors are replaced instead of raising.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+
+        if reconfigure is None:  # pragma: no cover
+            continue
+
+        try:
+            reconfigure(encoding="utf-8", errors="replace")
+        except Exception:  # pragma: no cover
+            pass
+
+
 @click.group(
     cls=PbootGroup,
     context_settings={"help_option_names": ["-h", "--help"]},
@@ -444,6 +462,7 @@ def version_option() -> t.Callable[[t.Callable[..., t.Any]], t.Callable[..., t.A
 @click.pass_context
 def main(ctx: click.Context, import_name: str | None, debug: bool | None) -> None:
     """The Pboot command line interface."""
+    _use_utf8_output()
     ctx.ensure_object(dict)
     ctx.obj["import_name"] = import_name
     ctx.obj["debug"] = debug

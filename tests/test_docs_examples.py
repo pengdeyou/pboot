@@ -66,7 +66,7 @@ def test_config_sources(app, tmp_dir, monkeypatch):
     app.config.from_prefixed_env()
     assert app.config["TEST_VALUE"] == "from-env"
 
-    (tmp_dir / "conf.py").write_text("VALUE = 42\n")
+    (tmp_dir / "conf.py").write_text("VALUE = 42\n", encoding="utf-8")
     app.config.from_pyfile(str(tmp_dir / "conf.py"))
     assert app.config["VALUE"] == 42
 
@@ -455,7 +455,7 @@ def test_cli_examples(tmp_dir, monkeypatch):
     module_dir = tmp_dir / "clicmd_docs"
     if not module_dir.exists():
         module_dir.mkdir()
-    (module_dir / "__init__.py").write_text("")
+    (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
         "from pboot import Pboot\n\n"
         "app = Pboot(__name__)\n\n"
@@ -463,7 +463,8 @@ def test_cli_examples(tmp_dir, monkeypatch):
         "def seed():\n"
         '    """填充数据库。"""\n'
         "    from pboot import current_app\n"
-        "    print(f'seeding {current_app.name}')\n"
+        "    print(f'seeding {current_app.name}')\n",
+        encoding="utf-8",
     )
     monkeypatch.syspath_prepend(str(tmp_dir))
 
