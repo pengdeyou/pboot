@@ -17,7 +17,8 @@ def test_loads_without_context():
 
 def test_dumps_with_context(app):
     with app.app_context():
-        assert dumps({"a": 1}) == '{"a": 1}'
+        # 与 Flask 一致：紧凑分隔符
+        assert dumps({"a": 1}) == '{"a":1}'
 
 
 def test_jsonify_requires_context(app):

@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "4.1.2"
+version = "4.2.0"
 description = "A Pydantic/FastAPI-based framework for building complex web applications."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -116,6 +116,10 @@ pre-commit = [
 docs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
+]
+compat = [
+    # 只用于检查 Pboot 与 Flask 的 API / 行为是否一致
+    "flask>=3.0",
 ]
 
 [tool.uv]

@@ -89,3 +89,17 @@ request: Request = _RequestProxy(
 
 #: The current session.
 session: SessionMixin = _SessionProxy(lambda: _current_ctx().session, _no_req_msg)  # type: ignore[assignment]
+
+
+class _RequestContextProxy(LocalProxy["AppContext"]):
+    def _get_current_object(self) -> AppContext:
+        ctx = _cv_app.get(None)
+        if ctx is None or ctx.request is None:
+            raise RuntimeError(_no_req_msg)
+        return ctx
+
+
+#: The current request context.
+request_ctx: AppContext = _RequestContextProxy(  # type: ignore[assignment]
+    lambda: _current_ctx(), _no_req_msg
+)

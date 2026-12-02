@@ -74,6 +74,10 @@ class PbootClient:
 
     The client has a Flask-style API, and returns
     :class:`PbootResponse` objects.
+
+    Like Flask's test client, redirects are **not** followed by
+    default. Pass ``follow_redirects=True`` to the constructor, or to
+    a request method, to follow them.
     """
 
     def __init__(
@@ -81,6 +85,7 @@ class PbootClient:
         app: Pboot,
         base_url: str = "http://testserver",
         raise_server_exceptions: bool = True,
+        follow_redirects: bool = False,
         **kwargs: t.Any,
     ) -> None:
         self.app = app
@@ -89,6 +94,7 @@ class PbootClient:
             app,
             base_url=base_url,
             raise_server_exceptions=raise_server_exceptions,
+            follow_redirects=follow_redirects,
             **kwargs,
         )
 

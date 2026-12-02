@@ -115,9 +115,9 @@ class DefaultJSONProvider(JSONProvider):
     sort_keys = True
     """Whether to sort the keys of dictionaries in the output."""
 
-    compact: bool | None = None
+    compact: bool = True
     """Whether to use a compact representation, without spaces after
-    separators. ``None`` uses the application debug mode."""
+    separators. Flask and FastAPI both use the compact form."""
 
     def dumps(self, obj: t.Any, **kwargs: t.Any) -> str:
         """Serialize data as JSON.
@@ -125,11 +125,7 @@ class DefaultJSONProvider(JSONProvider):
         :param obj: The data to serialize.
         :param kwargs: May be passed to the underlying JSON library.
         """
-        if self.compact is None:
-            app = self._app
-            compact = bool(getattr(app, "debug", False))
-        else:
-            compact = self.compact
+        compact = self.compact
 
         if compact:
             separators = (",", ":")
@@ -152,11 +148,14 @@ class DefaultJSONProvider(JSONProvider):
         return json.loads(s, **kwargs)
 
     def response(self, *args: t.Any, **kwargs: t.Any) -> Response:
-        """Create a JSON response using the application's provider."""
+        """Create a JSON response using the application's provider.
+
+        Like Flask's ``jsonify``, the body ends with a newline.
+        """
         status_code = kwargs.pop("status_code", None)
         headers = kwargs.pop("headers", None)
         obj = self._prepare_response_obj(args, kwargs)
-        content = self.dumps(obj).encode("utf-8")
+        content = (self.dumps(obj) + "\n").encode("utf-8")
         return Response(
             content=content,
             status_code=status_code or 200,

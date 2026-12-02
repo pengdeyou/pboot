@@ -98,7 +98,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | API | 说明 |
 | --- | --- |
 | `app.make_response(rv)` | 把返回值转成响应 |
-| `app.redirect(location, code=303)` | 重定向响应 |
+| `app.redirect(location, code=302)` | 重定向响应 |
 
 ### 会话
 

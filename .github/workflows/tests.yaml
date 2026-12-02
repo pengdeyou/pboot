@@ -40,5 +40,9 @@ jobs:
         run: uv run python tools/check-classifiers.py
       - name: Type check
         run: uv run mypy
+      - name: Check the Flask compatibility
+        run: uv run --group compat python tools/check_flask_api.py
       - name: Run the tests
         run: uv run pytest -q
+      - name: Run the tests against Flask
+        run: uv run --group compat pytest tests/test_flask_parity.py -q

@@ -170,7 +170,9 @@ def test_migrated_app_runs_on_pboot(f2p, tmp_dir):
         assert resp.json() == {"q": "hi"}
 
         resp = client.post("/login", json={"name": "bob"})
-        assert resp.status_code == 200
+        # 与 Flask 一致：登录后是 302 重定向，测试客户端不自动跟随
+        assert resp.status_code == 302
+        assert resp.headers["location"] == "/"
 
         resp = client.post(
             "/upload",

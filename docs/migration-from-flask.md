@@ -27,6 +27,48 @@ $ python tools/flask2pboot.py --apply myproject/    # 真正写入
 
 工具改完不代表可以直接上线，仍要跑一遍测试。
 
+## 兼容性是怎么保证的
+
+Pboot 不是"看起来像 Flask"，而是**用真实的 Flask 逐项对照**：
+
+| 手段 | 作用 |
+| --- | --- |
+| `tools/check_flask_api.py` | 对比 Pboot 与 Flask 的公开 API，缺一个就红 |
+| `tests/test_flask_parity.py` | 同一个应用分别跑在两边，比较对外表现 |
+
+两者都在 CI 里跑，所以"Flask 兼容"这句话是被持续验证的：
+
+```console
+$ pip install flask
+$ python tools/check_flask_api.py
+$ pytest tests/test_flask_parity.py -q
+```
+
+已知无法兼容的部分只有一类：依赖 Werkzeug / WSGI 内部实现的 API
+（`app.url_map`、`app.wsgi_app`、`app.dispatch_request` 等），
+它们在 ASGI 架构下没有对应物，替代方案见 [API 速查](reference.md)。
+
+## 兼容性是怎么保证的
+
+Pboot 不是"看起来像 Flask"，而是**用真实的 Flask 逐项对照**：
+
+| 手段 | 作用 |
+| --- | --- |
+| `tools/check_flask_api.py` | 对比 Pboot 与 Flask 的公开 API，缺一个就红 |
+| `tests/test_flask_parity.py` | 同一个应用分别跑在两边，比较对外表现 |
+
+两者都在 CI 里跑，所以"Flask 兼容"这句话是被持续验证的：
+
+```console
+$ pip install flask
+$ python tools/check_flask_api.py
+$ pytest tests/test_flask_parity.py -q
+```
+
+已知无法兼容的部分只有一类：依赖 Werkzeug / WSGI 内部实现的 API
+（`app.url_map`、`app.wsgi_app`、`app.dispatch_request` 等），
+它们在 ASGI 架构下没有对应物，替代方案见 [API 速查](reference.md)。
+
 ## 核心变化
 
 | 方面 | Pboot 3.x | Pboot 4.x |
@@ -174,12 +216,15 @@ def test_index():
 测试客户端保留了 Flask 风格的 `.data`、`.status_code`、`.headers`、`.json()`，
 底层由 Starlette 的 `TestClient`（httpx）实现。
 
-一个容易踩的差别：**测试客户端默认会跟随重定向**（和 Flask 相反）。
-想看真实的 302/303，加 `follow_redirects=False`：
+测试客户端和 Flask 一样**默认不跟随重定向**，
+想跟随就加 `follow_redirects=True`：
 
 ```python
-resp = client.get("/login", follow_redirects=False)
-assert resp.status_code == 303
+resp = client.get("/login")
+assert resp.status_code == 302
+
+resp = client.get("/login", follow_redirects=True)
+assert resp.status_code == 200
 ```
 
 ## 命令行

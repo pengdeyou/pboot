@@ -37,7 +37,7 @@ def test_abort_with_message(app):
 
 def test_redirect(app, client):
     rv = redirect("/target")
-    assert rv.status_code == 303
+    assert rv.status_code == 302
     assert rv.headers["Location"] == "/target"
 
 
@@ -49,7 +49,8 @@ def test_make_response_from_string(app):
 
 def test_make_response_from_dict(app):
     rv = make_response({"a": 1})
-    assert rv.body == b'{"a": 1}'
+    # 与 Flask 的 jsonify 一致：紧凑分隔符，结尾带换行
+    assert rv.body == b'{"a":1}\n'
 
 
 def test_make_response_from_tuple(app):

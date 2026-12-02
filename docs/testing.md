@@ -29,6 +29,18 @@ def test_index():
 | `client.put` / `patch` / `delete` / `head` / `options` | 其它方法 |
 | `client.open(url, method="POST")` | 任意方法 |
 | `client.request(method, url)` | 任意方法 |
+| `client.websocket_connect(url)` | WebSocket 连接 |
+
+和 Flask 一样，**测试客户端默认不跟随重定向**，
+需要跟随时加 `follow_redirects=True`：
+
+```python
+resp = client.get("/login")
+assert resp.status_code == 302
+
+resp = client.get("/login", follow_redirects=True)
+assert resp.status_code == 200
+```
 
 响应对象：
 

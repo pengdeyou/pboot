@@ -1,3 +1,32 @@
+Version 4.2.0
+-------------
+
+Released 2026-12-03
+
+-   The Flask compatibility is now verified against the real Flask.
+    ``tools/check_flask_api.py`` compares the public API of Pboot with
+    Flask, and ``tests/test_flask_parity.py`` runs the same application
+    on both frameworks and compares the responses. Both run in CI.
+
+-   ``redirect`` uses the status code 302 by default, the same way
+    Flask does it. Pass ``code=303`` for the "see other" behaviour.
+
+-   The JSON output uses compact separators and ends with a newline,
+    the same way Flask's ``jsonify`` does it.
+
+-   The ``Content-Disposition`` header of ``send_file`` follows the
+    format Werkzeug uses.
+
+-   The test client does not follow redirects by default, the same way
+    Flask's test client does it. Pass ``follow_redirects=True`` to
+    follow them.
+
+-   ``pboot.globals`` gains ``request_ctx``, and ``pboot.templating``
+    re-exports ``stream_with_context``.
+
+-   The modules ``pboot.app``, ``pboot.cli``, ``pboot.logging`` and
+    ``pboot.sansio`` are importable from the top level package.
+
 Version 4.1.2
 -------------
 

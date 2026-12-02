@@ -910,7 +910,7 @@ class PbootCompatMixin:
         """Convert the return value of a view into a response object."""
         return make_response(rv)
 
-    def redirect(self, location: str, code: int = 303) -> Response:
+    def redirect(self, location: str, code: int = 302) -> Response:
         """Return a redirect response to the given location."""
         return redirect(location, code)
 

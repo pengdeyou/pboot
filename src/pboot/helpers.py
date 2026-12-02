@@ -139,8 +139,11 @@ def url_for(endpoint: str, **values: t.Any) -> str:
     return current_app.url_for(endpoint, **values)
 
 
-def redirect(location: str, code: int = 303) -> RedirectResponse:
-    """Return a redirect response to the given location."""
+def redirect(location: str, code: int = 302) -> RedirectResponse:
+    """Return a redirect response to the given location.
+
+    The default status code is 302, the same way Flask does it.
+    """
     if code not in (301, 302, 303, 305, 307, 308):
         raise ValueError(f"Invalid status code {code} for redirect.")
     return RedirectResponse(url=location, status_code=code)
@@ -222,13 +225,23 @@ def _prepare_send_file_kwargs(**kwargs: t.Any) -> dict[str, t.Any]:
 
 
 def _content_disposition(filename: str, disposition_type: str) -> str:
-    """Build a ``Content-Disposition`` header value."""
-    quoted = quote(filename)
+    """Build a ``Content-Disposition`` header value.
 
-    if quoted != filename:
-        return f"{disposition_type}; filename*=utf-8''{quoted}"
+    The format follows Werkzeug: an ASCII name is used as is, a name
+    with non-ASCII characters is sent both in a simplified form and in
+    the RFC 5987 encoded form.
+    """
+    try:
+        filename.encode("ascii")
+    except UnicodeEncodeError:
+        import unicodedata
 
-    return f'{disposition_type}; filename="{filename}"'
+        simple = unicodedata.normalize("NFKD", filename)
+        simple = simple.encode("ascii", "ignore").decode("ascii")
+        quoted = quote(filename, safe="!#$&+-.^_`|~")
+        return f"{disposition_type}; filename={simple}; filename*=UTF-8''{quoted}"
+
+    return f"{disposition_type}; filename={filename}"
 
 
 def _iter_file(file: t.IO[t.Any], chunk_size: int = 64 * 1024) -> t.Iterator[bytes]:
@@ -331,6 +344,15 @@ def send_file(
     if not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Not Found")
 
+    headers = MutableHeaders(kwargs.pop("headers", None) or {})
+
+    if filename is not None:
+        # Werkzeug 的格式与 Starlette 的略有不同，这里统一成前者。
+        headers.setdefault(
+            "content-disposition", _content_disposition(filename, disposition_type)
+        )
+
+    kwargs["headers"] = headers
     kwargs.setdefault("content_disposition_type", disposition_type)
 
     return FileResponse(path, filename=filename, **kwargs)
