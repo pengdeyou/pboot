@@ -15,6 +15,7 @@ Pboot 是一个基于 **FastAPI + Starlette + Pydantic** 的 ASGI Web 框架，
 | [命令行](cli.md) | `pboot run / routes / shell` 与自定义命令 |
 | [测试](testing.md) | 测试客户端、会话事务、pytest 集成 |
 | [部署](deployment.md) | uvicorn、多进程、挂载子路径、后台任务 |
+| [安全](security.md) | 密钥、Cookie、请求体限制、文件下载与 CSRF |
 | [API 速查](reference.md) | Flask 3.x → Pboot 4.x API 对照表 |
 | [从 Flask 迁移](migration-from-flask.md) | 迁移指南与差异清单 |
 

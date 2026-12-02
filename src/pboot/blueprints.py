@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import typing as t
 
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
 from .routing import APIRouter
@@ -357,13 +358,24 @@ class Blueprint:
         return open(path, mode, encoding=encoding)
 
     def send_static_file(self, filename: str) -> Response:
-        """Send a file from the blueprint's static folder."""
+        """Send a file from the blueprint's static folder.
+
+        The filename comes from the URL, so it is not allowed to point
+        outside the static folder.
+        """
         from starlette.responses import FileResponse
 
         if not self.static_folder:
             raise RuntimeError("No static folder is configured.")
 
-        path = os.path.join(self.root_path or "", self.static_folder, filename)
+        from .helpers import safe_join
+
+        folder = os.path.join(self.root_path or "", self.static_folder)
+        path = safe_join(folder, filename)
+
+        if not os.path.isfile(path):
+            raise HTTPException(status_code=404, detail="Not Found")
+
         return FileResponse(path)
 
     # -- app wide hooks --------------------------------------------------

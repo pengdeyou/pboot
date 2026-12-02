@@ -27,7 +27,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `app.get/post/put/patch/delete/head/options/trace/query(path, **kwargs)` | FastAPI 风格路由 |
 | `app.add_url_rule(rule, endpoint, view_func, **options)` | 注册路由 |
 | `app.endpoint(endpoint)` | 给视图函数指定端点名 |
-| `app.url_for(endpoint, **values)` | 反向生成 URL |
+| `app.url_for(endpoint, **values)` | 反向生成 URL，支持 `_external` / `_anchor` / `_method` / `_scheme` |
 | `app.url_path_for(name, **params)` | Starlette 风格的反向查找 |
 | `app.url_defaults(f)` | 注册 URL 默认值 |
 | `app.url_value_preprocessor(f)` | 注册 URL 参数预处理器 |
@@ -162,6 +162,42 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `app.make_aborter` / `aborter_class` | Werkzeug 的异常构造 | `abort()` / `HTTPException` |
 | `app.trap_http_exception` | Werkzeug 异常归类 | `errorhandler` 直接按状态码匹配 |
 | `app.app_ctx_globals_class` | Werkzeug 的全局对象 | `pboot.g` |
+
+## 文件与下载
+
+| API | 说明 |
+| --- | --- |
+| `send_file(path, mimetype=None, as_attachment=False, download_name=None)` | 发送文件，路径或文件对象；默认内联展示 |
+| `send_from_directory(directory, path, ...)` | 发送目录下的文件，**不允许**访问目录之外 |
+| `safe_join(directory, *paths)` | 安全拼接路径，越界时抛 404 |
+
+`send_from_directory` 可以直接使用用户输入，不会被 `../` 之类的路径穿越：
+
+```python
+from pboot import send_from_directory
+
+@app.route("/download/<name>")
+async def download(name):
+    return send_from_directory("/var/www/uploads", name)
+```
+
+## 文件与下载
+
+| API | 说明 |
+| --- | --- |
+| `send_file(path, mimetype=None, as_attachment=False, download_name=None)` | 发送文件，路径或文件对象；默认内联展示 |
+| `send_from_directory(directory, path, ...)` | 发送目录下的文件，**不允许**访问目录之外 |
+| `safe_join(directory, *paths)` | 安全拼接路径，越界时抛 404 |
+
+`send_from_directory` 可以直接使用用户输入，不会被 `../` 之类的路径穿越：
+
+```python
+from pboot import send_from_directory
+
+@app.route("/download/<name>")
+async def download(name):
+    return send_from_directory("/var/www/uploads", name)
+```
 
 ## 顶层导出
 

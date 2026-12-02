@@ -193,6 +193,7 @@ $ uv run --group docs mkdocs serve
 | [命令行](docs/cli.md) | `pboot run / routes / shell` |
 | [测试](docs/testing.md) | 测试客户端与 pytest 集成 |
 | [部署](docs/deployment.md) | uvicorn、多进程、代理、配置 |
+| [安全](docs/security.md) | 密钥、Cookie、请求体限制、文件下载 |
 | [API 速查](docs/reference.md) | Flask 3.x → Pboot 4.x 对照表 |
 | [迁移指南](docs/migration-from-flask.md) | 从 Flask / Pboot 3.x 迁移 |
 

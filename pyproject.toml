@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "4.1.1"
+version = "4.1.2"
 description = "A Pydantic/FastAPI-based framework for building complex web applications."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -219,3 +219,5 @@ keep-runtime-typing = true
 [tool.codespell]
 # te 是 typing_extensions 的别名; dependant 是上游沿用的英式拼写
 ignore-words-list = "te,dependant,re-used"
+# 本地构建出来的文档站点不用检查
+skip = "site,./site,./.venv,./dist,uv.lock"

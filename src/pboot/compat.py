@@ -17,6 +17,7 @@ import os
 import re
 import typing as t
 from datetime import timedelta
+from urllib.parse import quote
 
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
@@ -54,6 +55,13 @@ _RULE_RE = re.compile(
 
 #: Converters that Starlette provides out of the box.
 _CONVERTERS = {"str", "int", "float", "path", "uuid"}
+
+
+def _append_query(url: str, params: dict[str, str]) -> str:
+    """Add query parameters to a URL."""
+    separator = "&" if "?" in url else "?"
+    query = "&".join(f"{quote(k)}={quote(v)}" for k, v in params.items())
+    return f"{url}{separator}{query}"
 
 
 def translate_rule(rule: str) -> str:
@@ -545,6 +553,9 @@ class PbootCompatMixin:
     ) -> None:
         self.app_root_path = self._find_app_root_path()
         self.config = self.make_config()
+
+        if getattr(self, "_debug", False):
+            self.config["DEBUG"] = True
         self.json: JSONProvider = self.json_provider_class(t.cast("Pboot", self))
         self.session_interface: SessionInterface = self.session_interface_class()
 
@@ -796,10 +807,18 @@ class PbootCompatMixin:
         In addition to the Starlette behaviour, the Flask-style
         ``url_for("static", filename="style.css")`` is supported: mounted
         static folders are served under their mount path.
+
+        The Flask-style ``_external``, ``_anchor``, ``_method`` and
+        ``_scheme`` arguments are supported as well.
         """
         from starlette.routing import NoMatchFound
 
         from .helpers import BuildError
+
+        anchor = values.pop("_anchor", None)
+        method = values.pop("_method", None)
+        scheme = values.pop("_scheme", None)
+        external = bool(values.pop("_external", False))
 
         blueprint = self.blueprints.get(endpoint.split(".")[0])
 
@@ -820,7 +839,39 @@ class PbootCompatMixin:
                 endpoint, values, f"No endpoint named {endpoint!r}."
             ) from None
 
-        return str(url)
+        result = str(url)
+
+        if method is not None:
+            result = _append_query(result, {"_method": str(method)})
+
+        if anchor is not None:
+            result = f"{result}#{quote(str(anchor), safe='!#$&()*+,/:;=?@')}"
+
+        if external:
+            result = self._external_url(result, scheme)
+
+        return result
+
+    def _external_url(self, path: str, scheme: str | None = None) -> str:
+        """Turn a path into an absolute URL, the way Flask does it."""
+        from .ctx import _cv_app
+
+        host: str | None = None
+        request_scheme: str | None = None
+
+        ctx = _cv_app.get(None)
+
+        if ctx is not None and ctx.request is not None:
+            host = ctx.request.headers.get("host")
+            request_scheme = ctx.request.url.scheme
+
+        if not host:
+            host = self.config.get("SERVER_NAME") or "localhost"
+
+        if scheme is None:
+            scheme = request_scheme or self.config.get("PREFERRED_URL_SCHEME")
+
+        return f"{scheme or 'http'}://{host}{path}"
 
     def _static_url_for(self, endpoint: str, values: dict[str, t.Any]) -> str | None:
         """Return the URL of a file in a mounted static folder.

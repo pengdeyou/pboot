@@ -513,3 +513,28 @@ def test_url_for_static_file_without_static_folder(app):
     app.static_url_path = "/static"
 
     assert app.url_for("static", filename="a.css") == "/static/a.css"
+
+
+def test_url_for_external(app, client):
+    from pboot import url_for
+
+    @app.route("/index")
+    async def index():
+        return ""
+
+    @app.route("/link")
+    async def link():
+        return url_for("index", _external=True)
+
+    resp = client.get("/link", headers={"host": "example.com"})
+    assert resp.text == "http://example.com/index"
+
+
+def test_url_for_anchor_and_method(app):
+    @app.route("/index")
+    async def index():
+        return ""
+
+    assert app.url_for("index", _anchor="top") == "/index#top"
+    assert app.url_for("index", _method="POST") == "/index?_method=POST"
+    assert app.url_for("index", _external=True, _scheme="https").startswith("https://")

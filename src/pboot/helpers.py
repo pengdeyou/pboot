@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import typing as t
 from urllib.parse import quote
 
@@ -244,6 +245,43 @@ def _iter_file(file: t.IO[t.Any], chunk_size: int = 64 * 1024) -> t.Iterator[byt
         yield chunk
 
 
+def safe_join(
+    directory: str | os.PathLike[str], *pathnames: str | os.PathLike[str]
+) -> str:
+    """Join a path to a directory, refusing to escape the directory.
+
+    This is the same protection Flask's ``send_from_directory`` gives:
+    a path like ``../../etc/passwd`` raises a 404 error instead of
+    serving the file.
+    """
+    base = os.fspath(directory)
+
+    if not base:
+        base = "."
+
+    parts = [base]
+
+    for name in pathnames:
+        filename = os.fspath(name)
+
+        if filename:
+            filename = posixpath.normpath(filename)
+
+        alt_sep = os.altsep
+
+        if (
+            os.path.isabs(filename)
+            or filename == ".."
+            or filename.startswith("../")
+            or (alt_sep is not None and alt_sep in filename)
+        ):
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        parts.append(filename)
+
+    return os.path.join(*parts)
+
+
 def send_file(
     path: str | os.PathLike[str] | t.IO[t.Any],
     mimetype: str | None = None,
@@ -256,6 +294,8 @@ def send_file(
     The first argument can be a file path or a file-like object. File-like
     objects are streamed back to the client, which makes it possible to
     export data that is generated on the fly.
+
+    A missing file raises a 404 error, the same way Flask does it.
     """
     filename = download_name
 
@@ -288,6 +328,9 @@ def send_file(
             background=background,
         )
 
+    if not os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="Not Found")
+
     kwargs.setdefault("content_disposition_type", disposition_type)
 
     return FileResponse(path, filename=filename, **kwargs)
@@ -301,14 +344,18 @@ def send_from_directory(
     download_name: str | None = None,
     **kwargs: t.Any,
 ) -> Response:
-    """Send a file from within a directory using :func:`send_file`."""
+    """Send a file from within a directory using :func:`send_file`.
+
+    The path is not allowed to point outside the directory, so this is
+    safe to use with user input.
+    """
     filename = download_name
 
     if filename is None:
         filename = os.path.basename(os.fspath(path))
 
     return send_file(
-        os.path.join(os.fspath(directory), os.fspath(path)),
+        safe_join(directory, path),
         mimetype=mimetype,
         as_attachment=as_attachment,
         download_name=filename,

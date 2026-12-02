@@ -1,3 +1,39 @@
+Version 4.1.2
+-------------
+
+Released 2026-12-03
+
+Security
+~~~~~~~~
+
+-   ``send_from_directory`` no longer allows a path to point outside of
+    the given directory. A request for ``../../etc/passwd`` now results in
+    a 404 error instead of serving the file.
+
+-   The static folder of a blueprint is protected the same way, so a
+    percent-encoded ``..`` in the URL cannot be used to read files
+    outside of the folder.
+
+-   ``send_file`` raises a 404 error for a missing file, the same way
+    Flask does it, instead of failing with a 500 error.
+
+-   The ``MAX_CONTENT_LENGTH`` setting is honoured and limits the size
+    of a request body. The ``max_body_size`` argument of the application
+    takes precedence over it.
+
+Other changes
+~~~~~~~~~~~~~
+
+-   ``url_for`` supports the Flask-style ``_external``, ``_anchor``,
+    ``_method`` and ``_scheme`` arguments.
+
+-   The ``DEBUG`` setting is honoured, and ``app.debug`` and
+    ``app.config["DEBUG"]`` stay in sync, the same way Flask does it.
+
+-   Add a ``safe_join`` helper.
+
+-   Add a security guide under ``docs/security.md``.
+
 Version 4.1.1
 -------------
 

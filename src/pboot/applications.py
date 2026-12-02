@@ -921,6 +921,7 @@ class Pboot(PbootCompatMixin, Starlette):
     ) -> None:
         self.import_name = import_name
         self.max_body_size = max_body_size
+        self._debug = False
         self.debug = debug
         self.title = title
         self.summary = summary
@@ -1089,6 +1090,50 @@ class Pboot(PbootCompatMixin, Starlette):
             static_url_path=static_url_path,
         )
 
+    @property
+    def debug(self) -> bool:
+        """Whether the application runs in debug mode.
+
+        The ``DEBUG`` configuration setting is honoured, the same way
+        Flask does it.
+        """
+        config = getattr(self, "config", None)
+
+        if config is None:
+            return self._debug
+
+        return bool(config.get("DEBUG", False))
+
+    @debug.setter
+    def debug(self, value: bool) -> None:
+        self._debug = bool(value)
+
+        config = getattr(self, "config", None)
+
+        if config is not None:
+            config["DEBUG"] = bool(value)
+
+    def _body_size_limit(self) -> int | None:
+        """The maximum size of a request body.
+
+        The ``max_body_size`` argument wins, the Flask-style
+        ``MAX_CONTENT_LENGTH`` setting is used otherwise.
+        """
+        if self.max_body_size is not None:
+            return self.max_body_size
+
+        config = getattr(self, "config", None)
+
+        if config is None:
+            return None
+
+        value = config.get("MAX_CONTENT_LENGTH")
+
+        if value is None:
+            return None
+
+        return int(value)
+
     def build_middleware_stack(self) -> ASGIApp:
         # Duplicate/override from Starlette to add AsyncExitStackMiddleware
         # inside of ExceptionMiddleware, inside of custom user middlewares
@@ -1106,7 +1151,9 @@ class Pboot(PbootCompatMixin, Starlette):
             [
                 Middleware(ServerErrorMiddleware, handler=error_handler, debug=debug),
                 Middleware(ExceptionTelemetryMiddleware),
-                Middleware(AppBodyLimitMiddleware, max_body_size=self.max_body_size),
+                Middleware(
+                    AppBodyLimitMiddleware, max_body_size=self._body_size_limit()
+                ),
             ]
             + self.user_middleware
             + [

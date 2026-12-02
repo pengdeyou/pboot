@@ -85,7 +85,24 @@ app.config.from_prefixed_env()   # 读取 PBOOT_ 前缀的环境变量
 | `SECRET_KEY` | 会话签名密钥，生产环境必须设置 |
 | `SESSION_COOKIE_SECURE` | 生产环境建议设为 `True` |
 | `SESSION_COOKIE_SAMESITE` | 跨站场景设 `None` 并配 `SESSION_COOKIE_DOMAIN` |
-| `MAX_CONTENT_LENGTH` | 请求体大小上限 |
+| `MAX_CONTENT_LENGTH` | 请求体大小上限，超过返回 413 |
+| `DEBUG` | 调试模式，等价于 `app.debug` |
+
+## 限制请求体大小
+
+生产环境建议给请求体加一个上限，避免大包拖垮服务：
+
+```python
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024   # 16 MB
+```
+
+也可以在创建应用时用构造参数（优先级更高）：
+
+```python
+app = Pboot(__name__, max_body_size=16 * 1024 * 1024)
+```
+
+超过上限的请求会得到 `413 Content Too Large`。
 
 ## 优雅退出
 
