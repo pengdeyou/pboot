@@ -280,13 +280,14 @@ def safe_join(
         if filename:
             filename = posixpath.normpath(filename)
 
-        alt_sep = os.altsep
+        # Windows 上 os.altsep 是 "\\"，其它平台是 None。
+        alt_sep = getattr(os, "altsep", None)
 
         if (
             os.path.isabs(filename)
             or filename == ".."
             or filename.startswith("../")
-            or (alt_sep is not None and alt_sep in filename)
+            or (alt_sep and alt_sep in filename)
         ):
             raise HTTPException(status_code=404, detail="Not Found")
 

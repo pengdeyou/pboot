@@ -25,6 +25,11 @@ import importlib
 import sys
 import typing as t
 
+# Windows 控制台默认是遗留代码页（cp1252），打印中文会抛 UnicodeEncodeError。
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+
 #: 依赖 Werkzeug / WSGI 内部实现、在 ASGI 架构下没有对应物的 API
 KNOWN_DIFFERENCES: set[str] = {
     # 应用类：Flask 的分发流水线与 Werkzeug 路由表
