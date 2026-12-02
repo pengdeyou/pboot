@@ -1049,8 +1049,9 @@ class PbootCompatMixin:
         if debug:
             self.debug = True
 
+        # uvicorn 接受 ASGI 应用对象, 这里补一个转换以便类型检查通过。
         uvicorn.run(
-            self,
+            t.cast("t.Any", self),
             host=host,
             port=port,
             reload=reload,
