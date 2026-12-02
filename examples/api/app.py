@@ -27,7 +27,9 @@ class ItemIn(Item):
 items: dict[int, Item] = {}
 
 
-def get_item_id(q: Annotated[int | None, Query(description="可选的物品编号")] = None) -> int:
+def get_item_id(
+    q: Annotated[int | None, Query(description="可选的物品编号")] = None,
+) -> int:
     """一个简单的依赖，用来演示依赖注入。"""
     return q or 1
 

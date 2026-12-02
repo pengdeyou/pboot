@@ -9,14 +9,12 @@ from __future__ import annotations
 
 import typing as t
 
-from jinja2 import BaseLoader
+from jinja2 import BaseLoader, TemplateNotFound
 from jinja2 import Environment as BaseEnvironment
-from jinja2 import TemplateNotFound
 from starlette.templating import Jinja2Templates as Jinja2Templates  # noqa
 
 from .globals import current_app
-from .signals import before_render_template
-from .signals import template_rendered
+from .signals import before_render_template, template_rendered
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot

@@ -9,8 +9,7 @@ from .ctx import _cv_app
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
-    from .ctx import AppContext
-    from .ctx import _AppCtxGlobals
+    from .ctx import AppContext, _AppCtxGlobals
     from .sessions import SessionMixin
     from .wrappers import Request
 

@@ -44,17 +44,14 @@ be processed before ``dict``.
 from __future__ import annotations
 
 import typing as t
-from base64 import b64decode
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from datetime import datetime
 from uuid import UUID
 
 from markupsafe import Markup
-from .._datastructures import http_date
-from .._datastructures import parse_date
 
-from . import dumps
-from . import loads
+from .._datastructures import http_date, parse_date
+from . import dumps, loads
 
 
 class JSONTag:

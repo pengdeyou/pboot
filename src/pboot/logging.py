@@ -6,8 +6,6 @@ import logging
 import sys
 import typing as t
 
-from .globals import request
-
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
 

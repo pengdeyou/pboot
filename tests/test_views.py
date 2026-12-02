@@ -1,7 +1,4 @@
-import pytest
-
-from pboot import MethodView
-from pboot import View
+from pboot import MethodView, View
 
 
 def test_view(app, client):

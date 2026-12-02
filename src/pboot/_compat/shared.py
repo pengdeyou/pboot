@@ -4,20 +4,13 @@ import warnings
 from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass
-from typing import (
-    Annotated,
-    Any,
-    TypeGuard,
-    TypeVar,
-    Union,
-    get_args,
-    get_origin,
-)
+from typing import Annotated, Any, TypeGuard, TypeVar, Union, get_args, get_origin
 
-from pboot.types import UnionType
 from pydantic import BaseModel
 from pydantic.version import VERSION as PYDANTIC_VERSION
 from starlette.datastructures import UploadFile
+
+from pboot.types import UnionType
 
 _T = TypeVar("_T")
 

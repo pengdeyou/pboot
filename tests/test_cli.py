@@ -1,13 +1,7 @@
-import os
-import sys
-
 import pytest
 from click.testing import CliRunner
 
-from pboot.cli import cli
-from pboot.cli import find_best_app
-from pboot.cli import load_app
-from pboot.cli import prepare_import
+from pboot.cli import NoAppException, cli, find_best_app, load_app, prepare_import
 
 
 @pytest.fixture
@@ -50,7 +44,7 @@ def test_prepare_import():
     assert prepare_import("apppkg.main") == "apppkg.main"
     assert prepare_import("apppkg.main:app") == "apppkg.main:app"
 
-    with pytest.raises(Exception):
+    with pytest.raises(NoAppException):
         prepare_import(".relative")
 
 
@@ -65,7 +59,7 @@ def test_load_app_without_attribute(app_module):
 
 
 def test_load_app_unknown_module():
-    with pytest.raises(Exception):
+    with pytest.raises(NoAppException):
         load_app("does.not.exist:app")
 
 

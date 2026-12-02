@@ -3,14 +3,15 @@ from base64 import b64decode
 from typing import Annotated
 
 from annotated_doc import Doc
+from pydantic import BaseModel
+from starlette.requests import HTTPConnection
+from starlette.status import HTTP_401_UNAUTHORIZED
+
 from pboot.exceptions import HTTPException
 from pboot.openapi.models import HTTPBase as HTTPBaseModel
 from pboot.openapi.models import HTTPBearer as HTTPBearerModel
 from pboot.security.base import SecurityBase
 from pboot.security.utils import get_authorization_scheme_param
-from pydantic import BaseModel
-from starlette.requests import HTTPConnection
-from starlette.status import HTTP_401_UNAUTHORIZED
 
 
 class HTTPBasicCredentials(BaseModel):

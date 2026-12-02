@@ -6,6 +6,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
+from starlette.responses import JSONResponse
+from starlette.routing import BaseRoute
+
 from pboot import routing
 from pboot._compat import (
     ModelField,
@@ -43,8 +46,6 @@ from pboot.utils import (
     generate_operation_id_for_path,
     is_body_allowed_for_status_code,
 )
-from starlette.responses import JSONResponse
-from starlette.routing import BaseRoute
 
 validation_error_definition = {
     "title": "ValidationError",

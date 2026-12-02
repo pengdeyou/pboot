@@ -19,17 +19,15 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from annotated_doc import Doc
-from pboot.exceptions import PydanticV1NotSupportedError
-from pboot.types import IncEx
 from pydantic import BaseModel
 from pydantic.networks import AnyUrl, NameEmail
 from pydantic.types import SecretBytes, SecretStr
 from pydantic_core import PydanticUndefinedType
 
-from ._compat import (
-    Url,
-    is_pydantic_v1_model_instance,
-)
+from pboot.exceptions import PydanticV1NotSupportedError
+from pboot.types import IncEx
+
+from ._compat import Url, is_pydantic_v1_model_instance
 
 try:
     # pydantic.color.Color is deprecated since v2.0b3, but supporting for bwd-compat

@@ -3,28 +3,23 @@
 from __future__ import annotations
 
 import os
-import sys
 import typing as t
 from urllib.parse import quote
-from urllib.parse import urljoin
-from urllib.parse import urlparse
 
-from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
-from starlette.responses import FileResponse
-from starlette.responses import RedirectResponse
-from starlette.responses import Response
-from starlette.responses import StreamingResponse
+from starlette.responses import (
+    FileResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 
-from .globals import current_app
-from .globals import g
-from .globals import session
+from .globals import current_app, session
 from .json.provider import DefaultJSONProvider
 from .signals import message_flashed
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from .wrappers import Request
-    from .wrappers import Response as PbootResponse
+    pass
 
 
 _default_json_provider = DefaultJSONProvider(None)
@@ -106,9 +101,9 @@ def make_response(*args: t.Any) -> Response:
                 headers = None
         else:
             raise TypeError(
-                f"The view function did not return a valid response tuple."
-                f" The tuple must have the form (body, status, headers),"
-                f" (body, status), or (body, headers)."
+                "The view function did not return a valid response tuple."
+                " The tuple must have the form (body, status, headers),"
+                " (body, status), or (body, headers)."
             )
 
         response = make_response(body)
@@ -180,7 +175,9 @@ def flash(message: str, category: str = "message") -> None:
     flashes.append((category, message))
     session["_flashes"] = flashes
     session.modified = True
-    message_flashed.send(current_app._get_current_object(), message=message, category=category)
+    message_flashed.send(
+        current_app._get_current_object(), message=message, category=category
+    )
 
 
 def get_flashed_messages(

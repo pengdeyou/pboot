@@ -6,11 +6,12 @@ from typing import Any, cast
 from urllib.parse import urlsplit
 
 from anyio.to_thread import run_sync
+from opentelemetry import _logs, metrics, trace
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from pboot.exceptions import PbootError
 from pboot.logger import logger
 from pboot.telemetry._api import TelemetryConfig, _unconfigured
-from opentelemetry import _logs, metrics, trace
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _lock = threading.RLock()
 _owned: list[Any] = []

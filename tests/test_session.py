@@ -1,9 +1,11 @@
 import pytest
 
 from pboot import session
-from pboot.sessions import NullSession
-from pboot.sessions import SecureCookieSession
-from pboot.sessions import SecureCookieSessionInterface
+from pboot.sessions import (
+    NullSession,
+    SecureCookieSession,
+    SecureCookieSessionInterface,
+)
 
 
 def test_session_roundtrip(app, client):

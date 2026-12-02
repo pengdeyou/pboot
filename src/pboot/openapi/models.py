@@ -2,16 +2,12 @@ from collections.abc import Callable, Iterable, Mapping
 from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pboot._compat import with_info_plain_validator_function
-from pboot.logger import logger
-from pydantic import (
-    AnyUrl,
-    BaseModel,
-    Field,
-    GetJsonSchemaHandler,
-)
+from pydantic import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
 from typing_extensions import TypedDict
 from typing_extensions import deprecated as typing_deprecated
+
+from pboot._compat import with_info_plain_validator_function
+from pboot.logger import logger
 
 try:
     import email_validator

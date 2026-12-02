@@ -1,7 +1,5 @@
 """The compatibility surface that Pboot 3.x exposed."""
 
-import pytest
-
 
 def test_typing_module():
     from pboot import typing as ft
@@ -51,18 +49,14 @@ def test_sansio_aliases():
 
 
 def test_logging_alias():
-    from pboot.logging import errors_stream
-    from pboot.logging import wsgi_errors_stream
+    from pboot.logging import errors_stream, wsgi_errors_stream
 
     assert wsgi_errors_stream() is not None
     assert errors_stream() is not None
 
 
 def test_wrappers_base_aliases():
-    from pboot.wrappers import Request
-    from pboot.wrappers import RequestBase
-    from pboot.wrappers import Response
-    from pboot.wrappers import ResponseBase
+    from pboot.wrappers import Request, RequestBase, Response, ResponseBase
 
     assert issubclass(Request, RequestBase)
     assert issubclass(Response, ResponseBase)
@@ -119,7 +113,7 @@ def test_app_cli_command_runs_from_the_cli(tmp_dir, monkeypatch):
         "app = Pboot(__name__)\n\n"
         "@app.cli.command()\n"
         "def ping():\n"
-        "    \"\"\"A custom command.\"\"\"\n"
+        '    """A custom command."""\n'
         "    from pboot import current_app\n"
         "    print('pong', current_app.name)\n"
     )

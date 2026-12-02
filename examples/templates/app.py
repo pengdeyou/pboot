@@ -7,7 +7,14 @@
 
 import os
 
-from pboot import Blueprint, Pboot, flash, get_flashed_messages, render_template, session
+from pboot import (
+    Blueprint,
+    Pboot,
+    flash,
+    get_flashed_messages,
+    render_template,
+    session,
+)
 
 app = Pboot(__name__)
 app.config["SECRET_KEY"] = os.environ.get("PBOOT_SECRET_KEY", "change-me")

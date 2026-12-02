@@ -97,11 +97,11 @@ class Blueprint:
         self.template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
         self.url_value_preprocessors: list[t.Callable[..., t.Any]] = []
         self.url_defaults: list[t.Callable[..., t.Any]] = []
-        self.error_handlers: dict[
-            int | type[Exception], t.Callable[..., t.Any]
-        ] = {}
+        self.error_handlers: dict[int | type[Exception], t.Callable[..., t.Any]] = {}
 
-        self.app_template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
+        self.app_template_context_processors: list[
+            t.Callable[[], dict[str, t.Any]]
+        ] = []
         self.app_url_value_preprocessors: list[t.Callable[..., t.Any]] = []
         self.app_url_defaults: list[t.Callable[..., t.Any]] = []
         self.app_error_handlers: dict[
@@ -218,9 +218,7 @@ class Blueprint:
         self.teardown_request_funcs.append(f)
         return f
 
-    def teardown_appcontext(
-        self, f: t.Callable[..., t.Any]
-    ) -> t.Callable[..., t.Any]:
+    def teardown_appcontext(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
         """Register a function to run when the app context ends."""
         self.teardown_appcontext_funcs.append(f)
         return f
@@ -255,24 +253,26 @@ class Blueprint:
 
     # -- app wide hooks --------------------------------------------------
 
-    def before_app_request(
-        self, f: t.Callable[..., t.Any]
-    ) -> t.Callable[..., t.Any]:
+    def before_app_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
         """Register a function to run before every request."""
-        self.record(lambda state: state.app.before_request_funcs.setdefault(None, []).append(f))
+        self.record(
+            lambda state: state.app.before_request_funcs.setdefault(None, []).append(f)
+        )
         return f
 
     def after_app_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
         """Register a function to run after every request."""
-        self.record(lambda state: state.app.after_request_funcs.setdefault(None, []).append(f))
+        self.record(
+            lambda state: state.app.after_request_funcs.setdefault(None, []).append(f)
+        )
         return f
 
-    def teardown_app_request(
-        self, f: t.Callable[..., t.Any]
-    ) -> t.Callable[..., t.Any]:
+    def teardown_app_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
         """Register a function to run when every request ends."""
         self.record(
-            lambda state: state.app.teardown_request_funcs.setdefault(None, []).append(f)
+            lambda state: state.app.teardown_request_funcs.setdefault(None, []).append(
+                f
+            )
         )
         return f
 
@@ -288,7 +288,9 @@ class Blueprint:
     ) -> t.Callable[..., t.Any]:
         """Register an app-wide URL value preprocessor."""
         self.record(
-            lambda state: state.app.url_value_preprocessors.setdefault(None, []).append(f)
+            lambda state: state.app.url_value_preprocessors.setdefault(None, []).append(
+                f
+            )
         )
         return f
 

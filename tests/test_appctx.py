@@ -3,9 +3,7 @@
 import pytest
 
 from pboot import has_app_context
-from pboot import has_request_context
-from pboot.globals import current_app
-from pboot.globals import g
+from pboot.globals import current_app, g
 
 
 def test_app_context_push(app):
@@ -55,12 +53,12 @@ def test_teardown_appcontext_runs_after_request(app, client):
 
 def test_current_app_outside_context_raises():
     with pytest.raises(RuntimeError):
-        current_app.name
+        _ = current_app.name
 
 
 def test_g_outside_context_raises():
     with pytest.raises(RuntimeError):
-        g.value
+        _ = g.value
 
 
 def test_app_context_copy(app):

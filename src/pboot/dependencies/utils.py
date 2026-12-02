@@ -28,6 +28,33 @@ from typing import (
 )
 
 from anyio import CancelScope
+from pydantic import (
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    GetJsonSchemaHandler,
+    GetPydanticSchema,
+    Json,
+    Tag,
+)
+from pydantic.fields import FieldInfo
+from pydantic_core import CoreSchema
+from starlette.background import BackgroundTasks as StarletteBackgroundTasks
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import (
+    FormData,
+    Headers,
+    ImmutableMultiDict,
+    QueryParams,
+    UploadFile,
+)
+from starlette.requests import HTTPConnection, Request
+from starlette.responses import Response
+from starlette.websockets import WebSocket
+from typing_inspection.typing_objects import is_typealiastype
+
 from pboot import params
 from pboot._compat import (
     ModelField,
@@ -74,32 +101,6 @@ from pboot.logger import logger
 from pboot.security.oauth2 import SecurityScopes
 from pboot.types import DependencyCacheKey, UnionType
 from pboot.utils import create_model_field, get_path_param_names
-from pydantic import (
-    AliasChoices,
-    AliasPath,
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    GetJsonSchemaHandler,
-    GetPydanticSchema,
-    Json,
-    Tag,
-)
-from pydantic.fields import FieldInfo
-from pydantic_core import CoreSchema
-from starlette.background import BackgroundTasks as StarletteBackgroundTasks
-from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import (
-    FormData,
-    Headers,
-    ImmutableMultiDict,
-    QueryParams,
-    UploadFile,
-)
-from starlette.requests import HTTPConnection, Request
-from starlette.responses import Response
-from starlette.websockets import WebSocket
-from typing_inspection.typing_objects import is_typealiastype
 
 multipart_not_installed_error = (
     'Form data requires "python-multipart" to be installed. \n'
@@ -125,16 +126,12 @@ def ensure_multipart_is_installed() -> None:
     except (ImportError, AssertionError):
         try:
             # __version__ is available in both multiparts, and can be mocked
-            from multipart import (  # type: ignore[no-redef,import-untyped]
-                __version__,
-            )
+            from multipart import __version__  # type: ignore[no-redef,import-untyped]
 
             assert __version__
             try:
                 # parse_options_header is only available in the right multipart
-                from multipart.multipart import (  # type: ignore[import-untyped]
-                    parse_options_header,
-                )
+                from multipart.multipart import parse_options_header  # type: ignore[import-untyped]
 
                 assert parse_options_header
             except ImportError:

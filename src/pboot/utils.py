@@ -1,10 +1,8 @@
 import re
 import warnings
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    Literal,
-)
+from typing import TYPE_CHECKING, Any, Literal
+
+from pydantic.fields import FieldInfo
 
 import pboot
 from pboot._compat import (
@@ -15,7 +13,6 @@ from pboot._compat import (
 )
 from pboot.datastructures import DefaultPlaceholder, DefaultType
 from pboot.exceptions import PbootDeprecationWarning, PydanticV1NotSupportedError
-from pydantic.fields import FieldInfo
 
 from ._compat import v2
 

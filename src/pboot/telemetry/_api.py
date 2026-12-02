@@ -5,7 +5,6 @@ from time import time_ns
 from typing import Annotated, Any
 
 from annotated_doc import Doc
-from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError
 from opentelemetry import context as otel_context
 from opentelemetry._logs import Logger, LoggerProvider, SeverityNumber
 from opentelemetry.context import Context
@@ -15,6 +14,8 @@ from starlette.exceptions import HTTPException, WebSocketException
 from starlette.requests import Request
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from typing_extensions import TypedDict
+
+from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError
 
 _HTTP_METHODS = frozenset(
     {
@@ -159,9 +160,7 @@ def _validation_failed(
             request_telemetry.data.body = exc.body
         request_telemetry.data.errors = exc.errors()
     if request_telemetry.logger is not None:
-        attributes: dict[str, Any] = {
-            "pboot.validation.error_count": len(exc.errors())
-        }
+        attributes: dict[str, Any] = {"pboot.validation.error_count": len(exc.errors())}
         if request_telemetry.route is not None:
             attributes["http.route"] = request_telemetry.route
         request_telemetry.logger.emit(

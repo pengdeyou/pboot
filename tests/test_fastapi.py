@@ -1,16 +1,8 @@
 """The FastAPI native features that Pboot keeps."""
 
-from typing import Any
-
-import pytest
 from pydantic import BaseModel
 
-from pboot import APIRouter
-from pboot import BackgroundTasks
-from pboot import Depends
-from pboot import HTTPException
-from pboot import Query
-from pboot import status
+from pboot import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 
 class Item(BaseModel):
@@ -164,6 +156,7 @@ def test_lifespan(app, client):
     app.router.lifespan_context = lifespan
 
     with app.test_client() as client:
+
         @app.get("/")
         async def index():
             return "ok"

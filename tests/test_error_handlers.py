@@ -1,7 +1,5 @@
 import pytest
 
-from starlette.exceptions import HTTPException
-
 
 def test_errorhandler_by_code(app, client):
     @app.errorhandler(404)

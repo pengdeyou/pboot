@@ -2,8 +2,9 @@ import json
 from typing import Annotated, Any
 
 from annotated_doc import Doc
-from pboot.encoders import jsonable_encoder
 from starlette.responses import HTMLResponse
+
+from pboot.encoders import jsonable_encoder
 
 
 def _html_safe_json(value: Any) -> str:

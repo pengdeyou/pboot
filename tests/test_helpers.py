@@ -4,14 +4,16 @@ import tempfile
 
 import pytest
 
-from pboot import abort
-from pboot import flash
-from pboot import get_flashed_messages
-from pboot import make_response
-from pboot import redirect
-from pboot import send_file
-from pboot import send_from_directory
-from pboot import url_for
+from pboot import (
+    abort,
+    flash,
+    get_flashed_messages,
+    make_response,
+    redirect,
+    send_file,
+    send_from_directory,
+    url_for,
+)
 
 
 def test_abort_raises_http_exception(app):
@@ -140,10 +142,12 @@ def test_stream_with_context(app):
 
 
 def test_get_template_attribute(app):
+    from jinja2 import TemplateNotFound
+
     from pboot import get_template_attribute
 
     with app.app_context():
-        with pytest.raises(Exception):
+        with pytest.raises(TemplateNotFound):
             get_template_attribute("missing.html", "render")
 
 

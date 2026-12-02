@@ -1,14 +1,15 @@
 from typing import Annotated, Any, cast
 
 from annotated_doc import Doc
+from starlette.requests import HTTPConnection
+from starlette.status import HTTP_401_UNAUTHORIZED
+
 from pboot.exceptions import HTTPException
 from pboot.openapi.models import OAuth2 as OAuth2Model
 from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
 from pboot.param_functions import Form
 from pboot.security.base import SecurityBase
 from pboot.security.utils import get_authorization_scheme_param
-from starlette.requests import HTTPConnection
-from starlette.status import HTTP_401_UNAUTHORIZED
 
 
 class OAuth2PasswordRequestForm:

@@ -18,44 +18,32 @@ import re
 import typing as t
 from datetime import timedelta
 
-from starlette.datastructures import Headers
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp
-from starlette.types import Message
-from starlette.types import Receive
-from starlette.types import Scope
-from starlette.types import Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .ctx import AppContext
-from .ctx import _cv_app
 from .config import Config
-from .helpers import make_response
-from .helpers import redirect
-from .json.provider import DefaultJSONProvider
-from .json.provider import JSONProvider
-from .sessions import SecureCookieSessionInterface
-from .sessions import SessionInterface
-from .signals import appcontext_popped
-from .signals import appcontext_pushed
-from .signals import appcontext_tearing_down
-from .signals import got_request_exception
-from .signals import request_finished
-from .signals import request_started
-from .signals import request_tearing_down
-from .routing import APIRoute
-from .routing import APIRouter
-from .templating import DispatchingJinjaLoader
-from .templating import Environment
+from .ctx import AppContext, _cv_app
+from .helpers import make_response, redirect
+from .json.provider import DefaultJSONProvider, JSONProvider
+from .routing import APIRoute, APIRouter
+from .sessions import SecureCookieSessionInterface, SessionInterface
+from .signals import (
+    appcontext_tearing_down,
+    got_request_exception,
+    request_finished,
+    request_started,
+    request_tearing_down,
+)
+from .templating import DispatchingJinjaLoader, Environment
 from .wrappers import Request as PbootRequest
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
     from .blueprints import Blueprint
-    from .sessions import SessionMixin
     from .wrappers import Request
 
 
@@ -330,9 +318,7 @@ class PbootContextMiddleware:
             request_finished.send(app)
             ctx.pop()
 
-    def _save_session(
-        self, app: Pboot, ctx: AppContext, message: Message
-    ) -> None:
+    def _save_session(self, app: Pboot, ctx: AppContext, message: Message) -> None:
         if not ctx._session_loaded:
             return
 
@@ -419,19 +405,15 @@ class PbootCompatMixin:
         self.json: JSONProvider = self.json_provider_class(self)
         self.session_interface: SessionInterface = self.session_interface_class()
 
-        self.before_request_funcs: dict[t.Optional[str], list[t.Callable[..., t.Any]]] = {}
-        self.after_request_funcs: dict[t.Optional[str], list[t.Callable[..., t.Any]]] = {}
-        self.teardown_request_funcs: dict[
-            t.Optional[str], list[t.Callable[..., t.Any]]
-        ] = {}
+        self.before_request_funcs: dict[str | None, list[t.Callable[..., t.Any]]] = {}
+        self.after_request_funcs: dict[str | None, list[t.Callable[..., t.Any]]] = {}
+        self.teardown_request_funcs: dict[str | None, list[t.Callable[..., t.Any]]] = {}
         self.teardown_appcontext_funcs: list[t.Callable[..., t.Any]] = []
         self.template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
         self.url_value_preprocessors: dict[
-            t.Optional[str], list[t.Callable[..., t.Any]]
+            str | None, list[t.Callable[..., t.Any]]
         ] = {}
-        self.url_default_functions: dict[
-            t.Optional[str], list[t.Callable[..., t.Any]]
-        ] = {}
+        self.url_default_functions: dict[str | None, list[t.Callable[..., t.Any]]] = {}
         self.shell_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
         self.blueprints: dict[str, Blueprint] = {}
         self.extensions: dict[str, t.Any] = {}
@@ -562,11 +544,8 @@ class PbootCompatMixin:
 
     def create_jinja_environment(self) -> Environment:
         """Create the Jinja environment used to render templates."""
-        from .globals import g
-        from .globals import request
-        from .globals import session
-        from .helpers import get_flashed_messages
-        from .helpers import url_for
+        from .globals import g, request, session
+        from .helpers import get_flashed_messages, url_for
 
         options: dict[str, t.Any] = {
             "loader": self.create_global_jinja_loader(),
@@ -589,7 +568,6 @@ class PbootCompatMixin:
 
     def select_jinja_autoescape(self) -> t.Callable[[str | None], bool]:
         """Return the autoescape policy for templates."""
-        from jinja2 import select_autoescape
 
         def default_autoescape(template_name: str | None) -> bool:
             if template_name is None:
@@ -812,9 +790,7 @@ class PbootCompatMixin:
 
     # -- templates -------------------------------------------------------
 
-    def template_filter(
-        self, name: str | None = None
-    ) -> t.Callable[[t.Any], t.Any]:
+    def template_filter(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
         """Register a template filter."""
 
         def decorator(f: t.Any) -> t.Any:

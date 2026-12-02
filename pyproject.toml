@@ -109,6 +109,10 @@ typing = [
     "types-contextvars",
     "types-dataclasses",
 ]
+pre-commit = [
+    "pre-commit",
+    "pre-commit-uv",
+]
 
 [tool.uv]
 default-groups = ["dev", "tests", "typing"]
@@ -150,20 +154,37 @@ ignore_missing_imports = true
 
 [tool.ruff]
 src = ["src"]
-fix = true
 show-fixes = true
 output-format = "full"
 
 [tool.ruff.lint]
 select = [
     "B",  # flake8-bugbear
+    "C4",  # flake8-comprehensions
     "E",  # pycodestyle error
     "F",  # pyflakes
     "I",  # isort
     "UP",  # pyupgrade
     "W",  # pycodestyle warning
 ]
+ignore = [
+    "E501",  # 行长由 formatter 处理
+    "B008",  # FastAPI 依赖默认值里用 Depends()/Query() 作为参数
+    "C901",  # 复杂度
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+# 类型别名里用了前向引用, 不能改成 X | Y
+"src/pboot/typing.py" = ["UP007"]
+"tests/*" = ["F401"]
+"examples/*" = ["F401"]
 
 [tool.ruff.lint.isort]
-force-single-line = true
-order-by-type = false
+known-third-party = [
+    "pydantic",
+    "starlette",
+]
+
+[tool.ruff.lint.pyupgrade]
+keep-runtime-typing = true

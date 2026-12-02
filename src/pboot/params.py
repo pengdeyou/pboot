@@ -5,16 +5,15 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pboot.concurrency import _DependencyConcurrency
-from pboot.exceptions import PbootDeprecationWarning
-from pboot.openapi.models import Example
 from pydantic import AliasChoices, AliasPath, Discriminator
 from pydantic.fields import FieldInfo
 from typing_extensions import deprecated
 
-from ._compat import (
-    Undefined,
-)
+from pboot.concurrency import _DependencyConcurrency
+from pboot.exceptions import PbootDeprecationWarning
+from pboot.openapi.models import Example
+
+from ._compat import Undefined
 from .datastructures import _Unset
 
 

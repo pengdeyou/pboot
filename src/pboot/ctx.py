@@ -13,8 +13,7 @@ import typing as t
 from functools import update_wrapper
 from types import TracebackType
 
-from .signals import appcontext_popped
-from .signals import appcontext_pushed
+from .signals import appcontext_popped, appcontext_pushed
 
 if t.TYPE_CHECKING:  # pragma: no cover
     import typing_extensions as te
@@ -139,7 +138,7 @@ def copy_current_request_context(f: F) -> F:
         )
 
     async def wrapper(*args: t.Any, **kwargs: t.Any) -> t.Any:
-        with original.copy() as ctx:
+        with original.copy():
             result = f(*args, **kwargs)
             if hasattr(result, "__await__"):
                 result = await result

@@ -5,19 +5,8 @@ from copy import copy
 from dataclasses import dataclass, is_dataclass
 from enum import Enum
 from functools import lru_cache
-from typing import (
-    Annotated,
-    Any,
-    Literal,
-    Union,
-    cast,
-    get_args,
-    get_origin,
-)
+from typing import Annotated, Any, Literal, Union, cast, get_args, get_origin
 
-from pboot._compat import lenient_issubclass, shared
-from pboot.openapi.constants import REF_TEMPLATE
-from pboot.types import IncEx, ModelNameMap, UnionType
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, create_model
 from pydantic import PydanticSchemaGenerationError as PydanticSchemaGenerationError
 from pydantic import PydanticUndefinedAnnotation as PydanticUndefinedAnnotation
@@ -35,6 +24,10 @@ from pydantic_core import Url as Url
 from pydantic_core.core_schema import (
     with_info_plain_validator_function as with_info_plain_validator_function,
 )
+
+from pboot._compat import lenient_issubclass, shared
+from pboot.openapi.constants import REF_TEMPLATE
+from pboot.types import IncEx, ModelNameMap, UnionType
 
 RequiredParam = PydanticUndefined
 Undefined = PydanticUndefined

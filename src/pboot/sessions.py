@@ -6,12 +6,9 @@ import collections.abc as c
 import hashlib
 import typing as t
 from collections.abc import MutableMapping
-from datetime import datetime
-from datetime import timedelta
-from datetime import UTC
+from datetime import UTC, datetime
 
-from itsdangerous import BadSignature
-from itsdangerous import URLSafeTimedSerializer
+from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.responses import Response
 
 from ._datastructures import CallbackDict
@@ -139,9 +136,7 @@ class SessionInterface:
         """Whether the session cookie is ``Partitioned``."""
         return app.config["SESSION_COOKIE_PARTITIONED"]  # type: ignore[no-any-return]
 
-    def get_expiration_time(
-        self, app: Pboot, session: SessionMixin
-    ) -> datetime | None:
+    def get_expiration_time(self, app: Pboot, session: SessionMixin) -> datetime | None:
         """The expiration time of the session cookie.
 
         Returns ``None`` for a session cookie.
@@ -153,7 +148,9 @@ class SessionInterface:
 
     def should_set_cookie(self, app: Pboot, session: SessionMixin) -> bool:
         """Whether the session cookie should be written to the response."""
-        return session.modified or (session.accessed and app.config["SESSION_REFRESH_EACH_REQUEST"])
+        return session.modified or (
+            session.accessed and app.config["SESSION_REFRESH_EACH_REQUEST"]
+        )
 
     def open_session(self, app: Pboot, request: Request) -> SessionMixin | None:
         """Open the session from the request. Return ``None`` to use a null
@@ -161,9 +158,7 @@ class SessionInterface:
         """
         raise NotImplementedError
 
-    def save_session(
-        self, app: Pboot, session: SessionMixin
-    ) -> str | None:
+    def save_session(self, app: Pboot, session: SessionMixin) -> str | None:
         """Save the session and return a ``Set-Cookie`` header value.
 
         This is called at the end of each request, after generating a

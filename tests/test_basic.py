@@ -2,8 +2,7 @@
 
 import pytest
 
-from pboot import Pboot
-from pboot import Response
+from pboot import Pboot, Response
 
 
 def test_simple_route(app, client):
@@ -217,8 +216,7 @@ def test_head_request(app, client):
 
 
 def test_request_context_is_active(app, client):
-    from pboot import has_request_context
-    from pboot import request
+    from pboot import has_request_context, request
 
     @app.route("/")
     async def index():
@@ -230,8 +228,7 @@ def test_request_context_is_active(app, client):
 
 
 def test_app_context_is_active(app, client):
-    from pboot import current_app
-    from pboot import has_app_context
+    from pboot import current_app, has_app_context
 
     @app.route("/")
     async def index():

@@ -1,11 +1,5 @@
 from collections.abc import Callable, Mapping
-from typing import (
-    Annotated,
-    Any,
-    BinaryIO,
-    TypeVar,
-    cast,
-)
+from typing import Annotated, Any, BinaryIO, TypeVar, cast
 
 from annotated_doc import Doc
 from pydantic import GetJsonSchemaHandler

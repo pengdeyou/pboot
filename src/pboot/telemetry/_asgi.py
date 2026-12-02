@@ -4,6 +4,15 @@ from time import perf_counter, time_ns
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from opentelemetry import _logs, metrics, propagate, trace
+from opentelemetry import context as otel_context
+from opentelemetry._logs import SeverityNumber
+from opentelemetry.metrics import Histogram, UpDownCounter
+from opentelemetry.propagators.textmap import Getter
+from opentelemetry.trace import SpanKind, StatusCode
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from pboot import __version__
 from pboot.telemetry._api import (
     _HTTP_METHODS,
@@ -14,14 +23,6 @@ from pboot.telemetry._api import (
     _RequestTelemetry,
     _unconfigured,
 )
-from opentelemetry import _logs, metrics, propagate, trace
-from opentelemetry import context as otel_context
-from opentelemetry._logs import SeverityNumber
-from opentelemetry.metrics import Histogram, UpDownCounter
-from opentelemetry.propagators.textmap import Getter
-from opentelemetry.trace import SpanKind, StatusCode
-from starlette.datastructures import Headers
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _DURATION_BUCKETS = (
     0.005,

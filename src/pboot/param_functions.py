@@ -3,12 +3,13 @@ from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Literal
 
 from annotated_doc import Doc
+from pydantic import AliasChoices, AliasPath, Discriminator
+from typing_extensions import deprecated
+
 from pboot import params
 from pboot._compat import Undefined
 from pboot.datastructures import _Unset
 from pboot.openapi.models import Example
-from pydantic import AliasChoices, AliasPath, Discriminator
-from typing_extensions import deprecated
 
 
 def Path(  # noqa: N802

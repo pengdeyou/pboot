@@ -1,9 +1,7 @@
-import os
-
 import pytest
+from jinja2 import TemplateNotFound
 
-from pboot import render_template
-from pboot import render_template_string
+from pboot import render_template, render_template_string
 
 
 def test_render_template(templated_app, client):
@@ -115,7 +113,7 @@ def test_explain_template_loading(templated_app, client, caplog):
 
     @templated_app.route("/")
     async def index():
-        with pytest.raises(Exception):
+        with pytest.raises(TemplateNotFound):
             render_template("missing.html")
         return "ok"
 

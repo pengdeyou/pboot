@@ -4,8 +4,7 @@ import uuid
 import pytest
 
 from pboot import jsonify
-from pboot.json import dumps
-from pboot.json import loads
+from pboot.json import dumps, loads
 
 
 def test_dumps_without_context():

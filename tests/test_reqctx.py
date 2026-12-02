@@ -2,9 +2,7 @@
 
 import pytest
 
-from pboot import Pboot
-from pboot import has_app_context
-from pboot import has_request_context
+from pboot import has_app_context, has_request_context
 from pboot.globals import request
 
 

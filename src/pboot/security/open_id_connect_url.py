@@ -1,11 +1,12 @@
 from typing import Annotated
 
 from annotated_doc import Doc
-from pboot.openapi.models import OpenIdConnect as OpenIdConnectModel
-from pboot.security.base import SecurityBase
 from starlette.exceptions import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.status import HTTP_401_UNAUTHORIZED
+
+from pboot.openapi.models import OpenIdConnect as OpenIdConnectModel
+from pboot.security.base import SecurityBase
 
 
 class OpenIdConnect(SecurityBase):

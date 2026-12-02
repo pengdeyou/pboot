@@ -6,7 +6,7 @@ import tempfile
 import pytest
 
 from pboot import Pboot
-from pboot.globals import app_ctx
+from pboot.globals import app_ctx as _app_ctx
 
 
 @pytest.fixture(autouse=True)
@@ -86,8 +86,8 @@ def leak_detector():
     yield
     leaks = []
 
-    while app_ctx:
-        leaks.append(app_ctx._get_current_object())
+    while _app_ctx:
+        leaks.append(_app_ctx._get_current_object())
         app_ctx.pop()
 
     assert not leaks

@@ -13,9 +13,7 @@ from starlette.requests import Request as StarletteRequest
 from starlette.responses import Response as StarletteResponse
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from starlette.datastructures import FormData
-    from starlette.datastructures import QueryParams
-    from starlette.datastructures import UploadFile
+    from starlette.datastructures import QueryParams, UploadFile
 
 
 class Request(StarletteRequest):

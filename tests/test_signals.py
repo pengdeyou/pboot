@@ -2,8 +2,7 @@ import pytest
 
 
 def test_request_started_and_finished(app, client):
-    from pboot.signals import request_finished
-    from pboot.signals import request_started
+    from pboot.signals import request_finished, request_started
 
     started = []
     finished = []
@@ -52,8 +51,7 @@ def test_got_request_exception(app, client):
 
 
 def test_appcontext_signals(app):
-    from pboot.signals import appcontext_popped
-    from pboot.signals import appcontext_pushed
+    from pboot.signals import appcontext_popped, appcontext_pushed
 
     events = []
 

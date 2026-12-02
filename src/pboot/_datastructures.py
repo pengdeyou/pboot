@@ -7,8 +7,7 @@ WSGI-oriented Werkzeug package.
 from __future__ import annotations
 
 import typing as t
-from datetime import datetime
-from datetime import timezone
+from datetime import UTC, datetime
 from email.utils import format_datetime
 
 
@@ -66,9 +65,9 @@ class CallbackDict(dict):  # type: ignore[type-arg]
 def http_date(dt: datetime | None = None) -> str:
     """Format a datetime as an HTTP date string."""
     if dt is None:
-        dt = datetime.now(timezone.utc)
+        dt = datetime.now(UTC)
     elif dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return format_datetime(dt, usegmt=True)
 
 
@@ -85,6 +84,6 @@ def parse_date(value: str | None) -> datetime | None:
         return None
 
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
 
     return dt

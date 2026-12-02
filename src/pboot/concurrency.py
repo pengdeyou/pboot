@@ -9,9 +9,7 @@ from anyio import CancelScope, CapacityLimiter, Semaphore
 from anyio.lowlevel import RunVar, checkpoint_if_cancelled
 from starlette.concurrency import iterate_in_threadpool as iterate_in_threadpool  # noqa
 from starlette.concurrency import run_in_threadpool as run_in_threadpool  # noqa
-from starlette.concurrency import (  # noqa
-    run_until_first_complete as run_until_first_complete,
-)
+from starlette.concurrency import run_until_first_complete as run_until_first_complete  # noqa
 
 _T = TypeVar("_T")
 

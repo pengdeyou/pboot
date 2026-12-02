@@ -34,7 +34,9 @@ class ConfigAttribute(t.Generic[T]):
     @t.overload
     def __get__(self, obj: Pboot, owner: type[Pboot]) -> T: ...
 
-    def __get__(self, obj: Pboot | None, owner: type[Pboot] | None = None) -> T | te.Self:
+    def __get__(
+        self, obj: Pboot | None, owner: type[Pboot] | None = None
+    ) -> T | te.Self:
         if obj is None:
             return self
 

@@ -1,7 +1,4 @@
-import pytest
-
-from pboot.testing import PbootClient
-from pboot.testing import PbootResponse
+from pboot.testing import PbootClient, PbootResponse
 
 
 def test_client_returns_response_wrapper(app, client):
@@ -99,6 +96,7 @@ def test_client_cookies(app, client):
 
 def test_client_as_context_manager(app):
     with app.test_client() as client:
+
         @app.route("/")
         async def index():
             return "ok"
