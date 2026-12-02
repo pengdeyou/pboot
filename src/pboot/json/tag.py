@@ -50,11 +50,11 @@ from datetime import datetime
 from uuid import UUID
 
 from markupsafe import Markup
-from werkzeug.http import http_date
-from werkzeug.http import parse_date
+from .._datastructures import http_date
+from .._datastructures import parse_date
 
-from ..json import dumps
-from ..json import loads
+from . import dumps
+from . import loads
 
 
 class JSONTag:

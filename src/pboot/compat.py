@@ -1,0 +1,1056 @@
+"""Flask-style compatibility layer.
+
+This module implements the Flask-style application API on top of the
+Pboot (FastAPI) core: application and request contexts, sessions,
+templates, blueprints, error handlers, the test client and the CLI.
+
+The request lifecycle is handled by :class:`PbootContextMiddleware`, which
+pushes the context, loads the session and runs the teardown functions, and
+by :class:`PbootRoute`, which runs the ``before_request`` and
+``after_request`` functions around the view.
+"""
+
+from __future__ import annotations
+
+import inspect
+import os
+import re
+import typing as t
+from datetime import timedelta
+
+from starlette.datastructures import Headers
+from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException
+from starlette.requests import Request as StarletteRequest
+from starlette.responses import Response
+from starlette.staticfiles import StaticFiles
+from starlette.types import ASGIApp
+from starlette.types import Message
+from starlette.types import Receive
+from starlette.types import Scope
+from starlette.types import Send
+
+from .ctx import AppContext
+from .ctx import _cv_app
+from .config import Config
+from .helpers import make_response
+from .helpers import redirect
+from .json.provider import DefaultJSONProvider
+from .json.provider import JSONProvider
+from .sessions import SecureCookieSessionInterface
+from .sessions import SessionInterface
+from .signals import appcontext_popped
+from .signals import appcontext_pushed
+from .signals import appcontext_tearing_down
+from .signals import got_request_exception
+from .signals import request_finished
+from .signals import request_started
+from .signals import request_tearing_down
+from .routing import APIRoute
+from .routing import APIRouter
+from .templating import DispatchingJinjaLoader
+from .templating import Environment
+from .wrappers import Request as PbootRequest
+
+if t.TYPE_CHECKING:  # pragma: no cover
+    from .app import Pboot
+    from .blueprints import Blueprint
+    from .sessions import SessionMixin
+    from .wrappers import Request
+
+
+_RULE_RE = re.compile(
+    r"<(?:(?P<converter>[a-zA-Z_][a-zA-Z0-9_]*)(?:\([^)]*\))?:)?(?P<name>[a-zA-Z_][a-zA-Z0-9_]*)>"
+)
+
+#: Converters that Starlette provides out of the box.
+_CONVERTERS = {"str", "int", "float", "path", "uuid"}
+
+
+def translate_rule(rule: str) -> str:
+    """Translate a Flask-style URL rule into a Starlette path.
+
+    ``/users/<int:user_id>`` becomes ``/users/{user_id:int}``.
+    """
+    if "<" not in rule:
+        return rule
+
+    def replace(match: re.Match[str]) -> str:
+        converter = match.group("converter") or "str"
+        name = match.group("name")
+
+        if converter not in _CONVERTERS:
+            converter = "str"
+
+        return "{" + name + ":" + converter + "}"
+
+    return _RULE_RE.sub(replace, rule)
+
+
+async def _maybe_await(value: t.Any) -> t.Any:
+    if inspect.isawaitable(value):
+        return await value
+    return value
+
+
+def _accepts_argument(func: t.Callable[..., t.Any], name: str) -> bool:
+    """Whether the callable accepts an argument with the given name."""
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):  # pragma: no cover
+        return False
+
+    for param in sig.parameters.values():
+        if param.name == name and param.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
+            return True
+
+    return False
+
+
+def _positional_count(func: t.Callable[..., t.Any]) -> int:
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):  # pragma: no cover
+        return 0
+
+    count = 0
+    for param in sig.parameters.values():
+        if param.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            count += 1
+        elif param.kind is inspect.Parameter.VAR_POSITIONAL:
+            return count + 1
+    return count
+
+
+async def call_view(
+    view: t.Callable[..., t.Any], request: Request, **kwargs: t.Any
+) -> t.Any:
+    """Call a Flask-style view function with the given arguments."""
+    call_kwargs = dict(kwargs)
+
+    if _accepts_argument(view, "request"):
+        call_kwargs["request"] = request
+
+    try:
+        sig = inspect.signature(view)
+    except (TypeError, ValueError):  # pragma: no cover
+        sig = None
+
+    if sig is not None and not any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
+    ):
+        allowed = {
+            name
+            for name, p in sig.parameters.items()
+            if p.kind
+            in (
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                inspect.Parameter.KEYWORD_ONLY,
+            )
+        }
+        call_kwargs = {k: v for k, v in call_kwargs.items() if k in allowed}
+
+    return await _maybe_await(view(**call_kwargs))
+
+
+async def call_hook(func: t.Callable[..., t.Any], *args: t.Any) -> t.Any:
+    """Call a hook function, passing only the arguments it accepts."""
+    count = _positional_count(func)
+
+    if count == 0:
+        return await _maybe_await(func())
+
+    if count == 1:
+        return await _maybe_await(func(args[0]))
+
+    return await _maybe_await(func(*args))
+
+
+class PbootRouter(APIRouter):
+    """The router used by Pboot.
+
+    Routes whose path uses the Flask syntax, such as
+    ``/users/<int:user_id>``, are registered as Flask-style routes, while
+    paths that use the FastAPI syntax, such as ``/users/{user_id}``, are
+    registered as regular API routes.
+    """
+
+    def add_api_route(self, path: str, endpoint: t.Any, **kwargs: t.Any) -> None:
+        if "<" in path:
+            app = self.dependency_overrides_provider
+            methods = kwargs.get("methods") or ["GET"]
+            app.add_url_rule(path, view_func=endpoint, methods=methods)
+            return
+
+        super().add_api_route(path, endpoint, **kwargs)
+
+
+class PbootAPIRoute(APIRoute):
+    """A route that runs the ``before_request`` and ``after_request``
+    functions around the view.
+    """
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.pboot_blueprints: list[str] = []
+
+    def get_route_handler(
+        self,
+    ) -> t.Callable[[StarletteRequest], t.Awaitable[Response]]:
+        original_route_handler = super().get_route_handler()
+
+        async def pboot_route_handler(request: StarletteRequest) -> Response:
+            app = request.scope.get("app")
+            response: Response | None = None
+
+            if getattr(self, "pboot_automatic_options", False) and (
+                request.method == "OPTIONS"
+            ):
+                allow = ", ".join(sorted(self.methods or set()))
+                return Response("", status_code=200, headers={"Allow": allow})
+
+            if app is not None:
+                blueprint_names = list(getattr(self, "pboot_blueprints", []))
+                for name in [None, *blueprint_names]:
+                    for func in app.url_value_preprocessors.get(name, []):
+                        await call_hook(func, request)
+
+                for name in [None, *blueprint_names]:
+                    for func in app.before_request_funcs.get(name, []):
+                        rv = await call_hook(func, request)
+                        if rv is not None:
+                            response = make_response(rv)
+                            break
+                    if response is not None:
+                        break
+
+            if response is None:
+                response = await original_route_handler(request)
+
+            if app is not None:
+                blueprint_names = list(getattr(self, "pboot_blueprints", []))
+                for name in [None, *blueprint_names]:
+                    for func in reversed(app.after_request_funcs.get(name, [])):
+                        rv = await call_hook(func, response)
+                        if rv is not None:
+                            response = rv
+
+            ctx = _cv_app.get(None)
+            if ctx is not None:
+                for func in reversed(ctx._after_request_functions):
+                    rv = await call_hook(func, response)
+                    if rv is not None:
+                        response = rv
+
+            return response
+
+        return pboot_route_handler
+
+
+async def _buffer_body(receive: Receive, scope: Scope) -> Receive:
+    """Buffer the request body so that it can be read more than once.
+
+    The context wrapper and the dependency solver both need access to the
+    body, but an ASGI receive channel can only be consumed once.
+    """
+    headers = Headers(scope=scope)
+    content_length = headers.get("content-length")
+    has_body = (content_length is not None and content_length != "0") or (
+        "transfer-encoding" in headers
+    )
+
+    if not has_body:
+        return receive
+
+    body = b""
+    more = True
+
+    while more:
+        message = await receive()
+
+        if message["type"] == "http.disconnect":
+            break
+
+        body += message.get("body", b"")
+        more = message.get("more_body", False)
+
+    async def replay() -> Message:
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    return replay
+
+
+class PbootContextMiddleware:
+    """Push the application context, load the session and run the teardown
+    functions around every request.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        app = scope["app"]
+        receive = await _buffer_body(receive, scope)
+
+        request = PbootRequest(scope, receive=receive)
+        scope["pboot_request"] = request
+
+        ctx = AppContext(app, request)
+        ctx.push()
+        request_started.send(app)
+
+        async def send_wrapper(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                self._save_session(app, ctx, message)
+            await send(message)
+
+        exc: BaseException | None = None
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except BaseException as e:
+            exc = e
+            got_request_exception.send(app, exception=e)
+            raise
+        finally:
+            request_tearing_down.send(app, exc=exc)
+            await ctx.run_teardown(exc)
+            appcontext_tearing_down.send(app, exc=exc)
+            request_finished.send(app)
+            ctx.pop()
+
+    def _save_session(
+        self, app: Pboot, ctx: AppContext, message: Message
+    ) -> None:
+        if not ctx._session_loaded:
+            return
+
+        session = ctx._session
+        headers = MutableHeaders(scope=message)
+
+        if session is not None and session.accessed:
+            _add_vary(headers, "Cookie")
+
+        if session is None:
+            return
+
+        try:
+            cookie = app.session_interface.save_session(app, session)
+        except Exception:  # pragma: no cover
+            cookie = None
+
+        if cookie:
+            headers.append("set-cookie", cookie)
+
+    async def _run_teardown(self, app: Pboot, ctx: AppContext) -> None:
+        exc = sys_exc_info()
+
+        for func in app.teardown_request_funcs.get(None, []):
+            try:
+                await call_hook(func, exc)
+            except Exception:  # pragma: no cover
+                app.logger.exception("Error in teardown_request function")
+
+        request_tearing_down.send(app, exc=exc)
+
+        for func in app.teardown_appcontext_funcs:
+            try:
+                await call_hook(func, exc)
+            except Exception:  # pragma: no cover
+                app.logger.exception("Error in teardown_appcontext function")
+
+        appcontext_tearing_down.send(app, exc=exc)
+
+
+def sys_exc_info() -> BaseException | None:
+    """Return the exception that is currently being handled, if any."""
+    import sys
+
+    return sys.exc_info()[1]
+
+
+def _add_vary(headers: MutableHeaders, value: str) -> None:
+    """Add a value to the ``Vary`` header, without duplicating it."""
+    existing = headers.get("vary")
+
+    if existing:
+        values = {v.strip().lower() for v in existing.split(",")}
+        if value.lower() not in values:
+            headers["vary"] = f"{existing}, {value}"
+        return
+
+    headers["vary"] = value
+
+
+class PbootCompatMixin:
+    """The Flask-style application API.
+
+    This mixin is used by :class:`pboot.app.Pboot`, which combines it with
+    the Pboot (FastAPI) core.
+    """
+
+    #: The class used to create the configuration.
+    config_class: t.ClassVar[type[Config]] = Config
+
+    #: The class used to create the JSON provider.
+    json_provider_class: t.ClassVar[type[JSONProvider]] = DefaultJSONProvider
+
+    #: The class used to create the session interface.
+    session_interface_class: t.ClassVar[type[SessionInterface]] = (
+        SecureCookieSessionInterface
+    )
+
+    # -- setup -----------------------------------------------------------
+
+    def _init_compat(self) -> None:
+        self.app_root_path = self._find_app_root_path()
+        self.config = self.make_config()
+        self.json: JSONProvider = self.json_provider_class(self)
+        self.session_interface: SessionInterface = self.session_interface_class()
+
+        self.before_request_funcs: dict[t.Optional[str], list[t.Callable[..., t.Any]]] = {}
+        self.after_request_funcs: dict[t.Optional[str], list[t.Callable[..., t.Any]]] = {}
+        self.teardown_request_funcs: dict[
+            t.Optional[str], list[t.Callable[..., t.Any]]
+        ] = {}
+        self.teardown_appcontext_funcs: list[t.Callable[..., t.Any]] = []
+        self.template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
+        self.url_value_preprocessors: dict[
+            t.Optional[str], list[t.Callable[..., t.Any]]
+        ] = {}
+        self.url_default_functions: dict[
+            t.Optional[str], list[t.Callable[..., t.Any]]
+        ] = {}
+        self.shell_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
+        self.blueprints: dict[str, Blueprint] = {}
+        self.extensions: dict[str, t.Any] = {}
+        self.url_build_error_handlers: list[
+            t.Callable[[Exception, str, dict[str, t.Any]], str]
+        ] = []
+        self._error_handlers_by_code: dict[int, t.Callable[..., t.Any]] = {}
+        self._jinja_env: Environment | None = None
+
+        self.template_folder = "templates"
+        self.static_folder = "static"
+        self.static_url_path = "/static"
+
+        self.router.route_class = PbootAPIRoute
+        self.add_middleware(PbootContextMiddleware)
+
+        from .cli import AppGroup
+
+        #: The command group of the application, extensions can register
+        #: their own commands with ``@app.cli.command()``.
+        self.cli = AppGroup()
+        self.cli.name = self.name
+
+        self._register_static_route()
+
+    def _find_app_root_path(self) -> str:
+        from .helpers import get_root_path
+
+        try:
+            return get_root_path(self.import_name)
+        except Exception:  # pragma: no cover
+            return os.getcwd()
+
+    def _register_static_route(self) -> None:
+        if not self.static_folder or not self.static_url_path:
+            return
+
+        folder = os.path.join(self.app_root_path, self.static_folder)
+
+        if not os.path.isdir(folder):
+            return
+
+        self.mount(
+            self.static_url_path,
+            StaticFiles(directory=folder),
+            name="static",
+        )
+
+    def make_config(self) -> Config:
+        """Create the configuration object."""
+        defaults: dict[str, t.Any] = {
+            "DEBUG": False,
+            "TESTING": False,
+            "PROPAGATE_EXCEPTIONS": None,
+            "SECRET_KEY": None,
+            "SECRET_KEY_FALLBACKS": None,
+            "PERMANENT_SESSION_LIFETIME": timedelta(days=31),
+            "SESSION_COOKIE_NAME": "session",
+            "SESSION_COOKIE_DOMAIN": None,
+            "SESSION_COOKIE_PATH": "/",
+            "SESSION_COOKIE_HTTPONLY": True,
+            "SESSION_COOKIE_SECURE": False,
+            "SESSION_COOKIE_SAMESITE": None,
+            "SESSION_COOKIE_PARTITIONED": False,
+            "SESSION_REFRESH_EACH_REQUEST": True,
+            "MAX_CONTENT_LENGTH": None,
+            "TRAP_BAD_REQUEST_ERRORS": None,
+            "TRAP_HTTP_EXCEPTIONS": False,
+            "EXPLAIN_TEMPLATE_LOADING": False,
+            "PREFERRED_URL_SCHEME": "http",
+            "TEMPLATES_AUTO_RELOAD": None,
+            "JSON_SORT_KEYS": True,
+            "JSON_AS_ASCII": True,
+        }
+        return self.config_class(self.app_root_path, defaults)
+
+    # -- properties ------------------------------------------------------
+
+    @property
+    def name(self) -> str:
+        """The name of the application."""
+        return self.import_name
+
+    @property
+    def secret_key(self) -> str | bytes | None:
+        """The secret key used to sign sessions."""
+        return self.config["SECRET_KEY"]  # type: ignore[no-any-return]
+
+    @secret_key.setter
+    def secret_key(self, value: str | bytes | None) -> None:
+        self.config["SECRET_KEY"] = value
+
+    @property
+    def permanent_session_lifetime(self) -> timedelta:
+        """The lifetime of a permanent session."""
+        return self.config["PERMANENT_SESSION_LIFETIME"]  # type: ignore[no-any-return]
+
+    @property
+    def logger(self) -> t.Any:
+        """The application's logger."""
+        from .logging import create_logger
+
+        if not hasattr(self, "_logger"):
+            self._logger = create_logger(self)
+        return self._logger
+
+    @property
+    def jinja_env(self) -> Environment:
+        """The Jinja environment used to render templates."""
+        if self._jinja_env is None:
+            self._jinja_env = self.create_jinja_environment()
+        return self._jinja_env
+
+    @property
+    def jinja_loader(self) -> t.Any:
+        """The Jinja loader for the application's template folder."""
+        if not self.template_folder:
+            return None
+
+        from jinja2 import FileSystemLoader
+
+        folder = os.path.join(self.app_root_path, self.template_folder)
+
+        if not os.path.isdir(folder):
+            return None
+
+        return FileSystemLoader(folder)
+
+    def create_jinja_environment(self) -> Environment:
+        """Create the Jinja environment used to render templates."""
+        from .globals import g
+        from .globals import request
+        from .globals import session
+        from .helpers import get_flashed_messages
+        from .helpers import url_for
+
+        options: dict[str, t.Any] = {
+            "loader": self.create_global_jinja_loader(),
+            "autoescape": self.select_jinja_autoescape(),
+        }
+        env = Environment(self, **options)
+        env.globals.update(
+            url_for=url_for,
+            get_flashed_messages=get_flashed_messages,
+            config=self.config,
+            request=request,
+            session=session,
+            g=g,
+        )
+        return env
+
+    def create_global_jinja_loader(self) -> DispatchingJinjaLoader:
+        """Create the loader that looks in the app and blueprint folders."""
+        return DispatchingJinjaLoader(self)
+
+    def select_jinja_autoescape(self) -> t.Callable[[str | None], bool]:
+        """Return the autoescape policy for templates."""
+        from jinja2 import select_autoescape
+
+        def default_autoescape(template_name: str | None) -> bool:
+            if template_name is None:
+                return False
+            return template_name.endswith((".html", ".htm", ".xml", ".xhtml"))
+
+        return default_autoescape
+
+    # -- routing ---------------------------------------------------------
+
+    def route(self, rule: str, **options: t.Any) -> t.Callable[[t.Any], t.Any]:
+        """Register a Flask-style route.
+
+        The URL rule uses the Flask syntax, for example
+        ``/users/<int:user_id>``. The view function receives the path
+        parameters as keyword arguments, and may return a string, a dict,
+        a tuple or a response object.
+        """
+
+        def decorator(f: t.Any) -> t.Any:
+            self.add_url_rule(rule, view_func=f, **options)
+            return f
+
+        return decorator
+
+    def add_url_rule(
+        self,
+        rule: str,
+        endpoint: str | None = None,
+        view_func: t.Callable[..., t.Any] | None = None,
+        provide_automatic_options: bool | None = None,
+        methods: t.Iterable[str] | None = None,
+        **options: t.Any,
+    ) -> None:
+        """Register a Flask-style URL rule."""
+        if view_func is None:
+            raise TypeError("add_url_rule() requires a view_func.")
+
+        if endpoint is None:
+            endpoint = getattr(view_func, "__pboot_endpoint__", None) or getattr(
+                view_func, "__name__", None
+            )
+
+        if endpoint is None:  # pragma: no cover
+            raise TypeError("add_url_rule() requires an endpoint name.")
+
+        if methods is None:
+            methods = getattr(view_func, "methods", None)
+
+        if methods is None:
+            methods = ["GET"]
+
+        method_list = [m.upper() for m in methods]
+
+        if "GET" in method_list and "HEAD" not in method_list:
+            method_list.append("HEAD")
+
+        path = translate_rule(rule)
+        automatic_options = (
+            provide_automatic_options
+            if provide_automatic_options is not None
+            else getattr(view_func, "provide_automatic_options", None)
+        )
+
+        if automatic_options is None:
+            automatic_options = self.config.get("PROVIDE_AUTOMATIC_OPTIONS", True)
+
+        if automatic_options and "OPTIONS" not in method_list:
+            method_list.append("OPTIONS")
+
+        async def pboot_endpoint(request: StarletteRequest) -> Response:
+            pboot_request = request.scope.get("pboot_request", request)
+            request.scope["pboot_endpoint"] = endpoint
+            request.scope["pboot_url_rule"] = rule
+            rv = await call_view(view_func, pboot_request, **request.path_params)
+            return make_response(rv)
+
+        pboot_endpoint.__name__ = endpoint.replace(".", "_")
+
+        self.router.add_api_route(
+            path,
+            pboot_endpoint,
+            methods=method_list,
+            response_model=None,
+            include_in_schema=options.get("include_in_schema", False),
+            name=endpoint,
+        )
+
+        route = self.router.routes[-1]
+        route.pboot_blueprints = list(options.get("pboot_blueprints", []))
+        route.pboot_automatic_options = bool(automatic_options)
+
+    def endpoint(self, endpoint: str) -> t.Callable[[t.Any], t.Any]:
+        """Decorate a function to set its endpoint name."""
+
+        def decorator(f: t.Any) -> t.Any:
+            f.__pboot_endpoint__ = endpoint
+            return f
+
+        return decorator
+
+    def url_for(self, endpoint: str, **values: t.Any) -> str:
+        """Return the URL for the given endpoint."""
+        from starlette.routing import NoMatchFound
+
+        from .helpers import BuildError
+
+        blueprint = self.blueprints.get(endpoint.split(".")[0])
+
+        if blueprint is not None:
+            for func in self.url_default_functions.get(blueprint.name, []):
+                values = {**values, **func(endpoint, values)}
+
+        for func in self.url_default_functions.get(None, []):
+            values = {**values, **func(endpoint, values)}
+
+        try:
+            url = self.url_path_for(endpoint, **values)
+        except NoMatchFound:
+            raise BuildError(
+                endpoint, values, f"No endpoint named {endpoint!r}."
+            ) from None
+
+        return str(url)
+
+    def make_response(self, rv: t.Any) -> Response:
+        """Convert the return value of a view into a response object."""
+        return make_response(rv)
+
+    def redirect(self, location: str, code: int = 303) -> Response:
+        """Return a redirect response to the given location."""
+        return redirect(location, code)
+
+    # -- request hooks ---------------------------------------------------
+
+    def before_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run before each request."""
+        self.before_request_funcs.setdefault(None, []).append(f)
+        return f
+
+    def after_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run after each request."""
+        self.after_request_funcs.setdefault(None, []).append(f)
+        return f
+
+    def teardown_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run when a request ends."""
+        self.teardown_request_funcs.setdefault(None, []).append(f)
+        return f
+
+    def teardown_appcontext(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run when the application context ends."""
+        self.teardown_appcontext_funcs.append(f)
+        return f
+
+    def context_processor(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function that returns a dict of template variables."""
+        self.template_context_processors.append(f)
+        return f
+
+    def url_value_preprocessor(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a function to preprocess the URL parameters."""
+        self.url_value_preprocessors.setdefault(None, []).append(f)
+        return f
+
+    def url_defaults(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function that provides default values for URLs."""
+        self.url_default_functions.setdefault(None, []).append(f)
+        return f
+
+    def shell_context_processor(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a function that returns a dict for the shell context."""
+        self.shell_context_processors.append(f)
+        return f
+
+    # -- error handling --------------------------------------------------
+
+    def errorhandler(
+        self, code_or_exception: int | type[Exception]
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an error handler."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.register_error_handler(code_or_exception, f)
+            return f
+
+        return decorator
+
+    def register_error_handler(
+        self, code_or_exception: int | type[Exception], f: t.Callable[..., t.Any]
+    ) -> None:
+        """Register an error handler for a status code or exception class."""
+
+        async def handler(request: StarletteRequest, exc: Exception) -> Response:
+            rv = await call_hook(f, exc)
+            return make_response(rv)
+
+        if isinstance(code_or_exception, int):
+            self._error_handlers_by_code[code_or_exception] = f
+            self.add_exception_handler(code_or_exception, handler)
+        else:
+            self.add_exception_handler(code_or_exception, handler)
+
+    def handle_http_exception(self, e: HTTPException) -> Response:
+        """Handle an HTTP exception."""
+        handler = self._error_handlers_by_code.get(e.status_code)
+
+        if handler is not None:
+            return make_response(call_hook(handler, e))
+
+        raise e
+
+    def handle_user_exception(self, e: Exception) -> Response:
+        """Handle an exception raised by user code."""
+        raise e
+
+    # -- templates -------------------------------------------------------
+
+    def template_filter(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register a template filter."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.jinja_env.filters[name or f.__name__] = f
+            return f
+
+        return decorator
+
+    def template_test(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
+        """Register a template test."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.jinja_env.tests[name or f.__name__] = f
+            return f
+
+        return decorator
+
+    def template_global(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
+        """Register a template global."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.jinja_env.globals[name or f.__name__] = f
+            return f
+
+        return decorator
+
+    def update_template_context(self, context: dict[str, t.Any]) -> dict[str, t.Any]:
+        """Add the registered context processors to a template context."""
+        names: dict[str, t.Any] = {}
+        ctx = _cv_app.get(None)
+
+        if ctx is not None:
+            names["g"] = ctx.g
+            if ctx.has_request:
+                names["request"] = ctx.request
+
+        for processor in self.template_context_processors:
+            names.update(processor())
+
+        names.update(context)
+        return names
+
+    @property
+    def instance_path(self) -> str:
+        """The path to the instance folder."""
+        if not hasattr(self, "_instance_path"):
+            self._instance_path = os.path.join(
+                os.path.dirname(self.app_root_path.rstrip(os.sep)), "instance"
+            )
+        return self._instance_path
+
+    def open_resource(
+        self, resource: str, mode: str = "rb", encoding: str | None = None
+    ) -> t.IO[t.Any]:
+        """Open a file from the application's folder.
+
+        :param resource: The relative path of the file.
+        :param mode: The mode to open the file in.
+        :param encoding: The encoding, for text mode.
+        """
+        path = os.path.join(self.app_root_path, resource)
+
+        if "b" in mode:
+            return open(path, mode)
+
+        return open(path, mode, encoding=encoding)
+
+    def open_instance_resource(
+        self, resource: str, mode: str = "rb", encoding: str | None = None
+    ) -> t.IO[t.Any]:
+        """Open a file from the instance folder."""
+        path = os.path.join(self.instance_path, resource)
+
+        if "b" in mode:
+            return open(path, mode)
+
+        return open(path, mode, encoding=encoding)
+
+    def send_static_file(self, filename: str) -> Response:
+        """Send a file from the static folder."""
+        if not self.static_folder:
+            raise RuntimeError("No static folder is configured.")
+
+        from starlette.responses import FileResponse
+
+        path = os.path.join(self.app_root_path, self.static_folder, filename)
+        return FileResponse(path)
+
+    def make_shell_context(self) -> dict[str, t.Any]:
+        """Return the context for the interactive shell."""
+        context: dict[str, t.Any] = {"app": self}
+
+        for processor in self.shell_context_processors:
+            context.update(processor())
+
+        return context
+
+    # -- blueprints ------------------------------------------------------
+
+    def register_blueprint(self, blueprint: Blueprint, **options: t.Any) -> None:
+        """Register a blueprint on the application."""
+        blueprint.register(self, options)
+
+    def iter_blueprints(self) -> t.ValuesView[Blueprint]:
+        """Return the registered blueprints."""
+        return self.blueprints.values()
+
+    # -- contexts --------------------------------------------------------
+
+    def app_context(self) -> AppContext:
+        """Create an application context.
+
+        Use it with a ``with`` statement to make the application context
+        available.
+        """
+        return AppContext(self)
+
+    def test_request_context(
+        self, path: str = "/", method: str = "GET", **kwargs: t.Any
+    ) -> AppContext:
+        """Create a request context for testing."""
+        scope = self._build_scope(path, method, **kwargs)
+        request = PbootRequest(scope)
+        return AppContext(self, request)
+
+    def _build_scope(
+        self, path: str = "/", method: str = "GET", **kwargs: t.Any
+    ) -> Scope:
+        if "?" in path:
+            path, _, query = path.partition("?")
+            kwargs.setdefault("query_string", query)
+
+        headers = [
+            (key.lower().encode(), value.encode())
+            for key, value in (kwargs.pop("headers", None) or {}).items()
+        ]
+
+        if "json" in kwargs:
+            import json as _json
+
+            body = _json.dumps(kwargs.pop("json")).encode()
+            headers.append((b"content-type", b"application/json"))
+            headers.append((b"content-length", str(len(body)).encode()))
+        elif "data" in kwargs:
+            data = kwargs.pop("data")
+            body = data.encode() if isinstance(data, str) else data
+            headers.append((b"content-length", str(len(body)).encode()))
+        else:
+            body = b""
+
+        if "query_string" in kwargs:
+            query_string = kwargs.pop("query_string")
+            if isinstance(query_string, str):
+                query_string = query_string.encode()
+        else:
+            query_string = b""
+
+        scope: Scope = {
+            "type": "http",
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": method.upper(),
+            "scheme": kwargs.pop("scheme", "http"),
+            "path": path,
+            "raw_path": path.encode(),
+            "query_string": query_string,
+            "root_path": "",
+            "headers": headers,
+            "client": ("127.0.0.1", 50000),
+            "server": ("localhost", 80),
+            "app": self,
+        }
+        scope.update(kwargs)
+        scope["_body"] = body
+        return scope
+
+    # -- testing ---------------------------------------------------------
+
+    def test_client(self, **kwargs: t.Any) -> t.Any:
+        """Create a test client for the application."""
+        from .testing import PbootClient
+
+        return PbootClient(self, **kwargs)
+
+    def test_cli_runner(self, **kwargs: t.Any) -> t.Any:
+        """Create a CLI runner for testing the command line interface."""
+        from .testing import PbootCliRunner
+
+        return PbootCliRunner(self, **kwargs)
+
+    # -- running ---------------------------------------------------------
+
+    def run(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 8000,
+        debug: bool | None = None,
+        reload: bool = False,
+        workers: int | None = None,
+        **kwargs: t.Any,
+    ) -> None:
+        """Run the application with an ASGI server.
+
+        This requires the ``standard`` extra to be installed.
+        """
+        try:
+            import uvicorn
+        except ImportError:  # pragma: no cover
+            raise RuntimeError(
+                'The "uvicorn" package is required to run the application.'
+                ' Install it with "pip install pboot[standard]".'
+            ) from None
+
+        if debug is None:
+            debug = self.config.get("DEBUG", False)
+
+        if debug:
+            self.debug = True
+
+        uvicorn.run(
+            self,
+            host=host,
+            port=port,
+            reload=reload,
+            workers=workers,
+            **kwargs,
+        )
+
+    def ensure_sync(self, func: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Return a callable that runs the function, awaiting it if needed."""
+        if inspect.iscoroutinefunction(func):
+            return func
+
+        async def wrapper(*args: t.Any, **kwargs: t.Any) -> t.Any:
+            from starlette.concurrency import run_in_threadpool
+
+            return await run_in_threadpool(func, *args, **kwargs)
+
+        return wrapper

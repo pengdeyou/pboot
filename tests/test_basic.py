@@ -1,1974 +1,407 @@
-import gc
-import importlib.metadata
-import re
-import typing as t
-import uuid
-import weakref
-from contextlib import nullcontext
-from datetime import datetime
-from datetime import UTC
-from functools import partial
-from platform import python_implementation
+"""Core routing and response behaviour."""
 
 import pytest
-import werkzeug.serving
-from markupsafe import Markup
-from werkzeug.exceptions import BadRequest
-from werkzeug.exceptions import BadRequestKeyError
-from werkzeug.exceptions import Forbidden
-from werkzeug.exceptions import NotFound
-from werkzeug.http import parse_date
-from werkzeug.routing import BuildError
-from werkzeug.routing import RequestRedirect
 
-import pboot
-from pboot.globals import app_ctx
-from pboot.testing import PbootClient
-
-require_cpython_gc = pytest.mark.skipif(
-    python_implementation() != "CPython",
-    reason="Requires CPython GC behavior",
-)
+from pboot import Pboot
+from pboot import Response
 
 
-def test_options_work(app, client):
-    @app.route("/", methods=["GET", "POST"])
-    def index():
+def test_simple_route(app, client):
+    @app.route("/")
+    async def index():
         return "Hello World"
 
-    rv = client.open("/", method="OPTIONS")
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS", "POST"]
-    assert rv.data == b""
+    rv = client.get("/")
+    assert rv.status_code == 200
+    assert rv.data == b"Hello World"
+    assert rv.headers["Content-Type"].startswith("text/html")
 
 
-def test_options_on_multiple_rules(app, client):
-    @app.route("/", methods=["GET", "POST"])
-    def index():
-        return "Hello World"
-
-    @app.route("/", methods=["PUT"])
-    def index_put():
-        return "Aha!"
-
-    rv = client.open("/", method="OPTIONS")
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS", "POST", "PUT"]
-
-
-@pytest.mark.parametrize("method", ["get", "query", "post", "put", "delete", "patch"])
-def test_method_route(app, client, method):
-    method_route = getattr(app, method)
-    client_method = getattr(
-        client, method, partial(client.open, method=method.capitalize())
-    )
-
-    @method_route("/")
-    def hello():
-        return "Hello"
-
-    assert client_method("/").data == b"Hello"
-
-
-def test_method_route_no_methods(app):
-    with pytest.raises(TypeError):
-        app.get("/", methods=["GET", "POST"])
-
-
-def test_provide_automatic_options_attr_disable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """Automatic options can be disabled by the view func attribute."""
-
-    def index():
-        return "Hello World!"
-
-    index.provide_automatic_options = False
-    app.add_url_rule("/", view_func=index)
-    rv = client.options()
-    assert rv.status_code == 405
-
-
-def test_provide_automatic_options_attr_enable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """When default automatic options is disabled in config, it can still be
-    enabled by the view function attribute.
-    """
-    app.config["PROVIDE_AUTOMATIC_OPTIONS"] = False
-
-    def index():
-        return "Hello World!"
-
-    index.provide_automatic_options = True
-    app.add_url_rule("/", view_func=index)
-    rv = client.options()
-    assert rv.allow == {"GET", "HEAD", "OPTIONS"}
-
-
-def test_provide_automatic_options_arg_disable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """Automatic options can be disabled by the route argument."""
-
-    @app.get("/", provide_automatic_options=False)
-    def index():
-        return "Hello World!"
-
-    rv = client.options()
-    assert rv.status_code == 405
-
-
-def test_provide_automatic_options_method_disable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """Automatic options is ignored if the route handles options."""
-
-    @app.route("/", methods=["OPTIONS"])
-    def index():
-        return "", {"X-Test": "test"}
-
-    rv = client.options()
-    assert rv.headers["X-Test"] == "test"
-
-
-def test_request_dispatching(app, client):
+def test_sync_view(app, client):
     @app.route("/")
     def index():
-        return pboot.request.method
+        return "sync"
 
-    @app.route("/more", methods=["GET", "POST"])
-    def more():
-        return pboot.request.method
+    assert client.get("/").data == b"sync"
 
-    assert client.get("/").data == b"GET"
-    rv = client.post("/")
-    assert rv.status_code == 405
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS"]
-    rv = client.head("/")
+
+@pytest.mark.parametrize("method", ["get", "post", "put", "delete", "patch"])
+def test_method_route(app, client, method):
+    """The FastAPI style methods return JSON."""
+    method_route = getattr(app, method)
+    client_method = getattr(client, method)
+
+    @method_route("/")
+    async def hello():
+        return "Hello"
+
+    assert client_method("/").json() == "Hello"
+
+
+@pytest.mark.parametrize("method", ["get", "post", "put", "delete", "patch"])
+def test_flask_style_method_route(app, client, method):
+    """The Flask style routes return HTML."""
+    method_route = getattr(app, method)
+    client_method = getattr(client, method)
+
+    @method_route("/flask/<int:item_id>")
+    async def hello(item_id):
+        return "Hello"
+
+    assert client_method("/flask/1").data == b"Hello"
+
+
+def test_route_with_methods(app, client):
+    @app.route("/", methods=["GET", "POST"])
+    async def index():
+        return "Hello World"
+
+    assert client.get("/").data == b"Hello World"
+    assert client.post("/").data == b"Hello World"
+    assert client.put("/").status_code == 405
+
+
+def test_dict_return_is_json(app, client):
+    @app.route("/")
+    async def index():
+        return {"hello": "world"}
+
+    rv = client.get("/")
+    assert rv.json() == {"hello": "world"}
+    assert rv.headers["Content-Type"].startswith("application/json")
+
+
+def test_tuple_return(app, client):
+    @app.route("/")
+    async def index():
+        return "body", 201, {"X-Test": "yes"}
+
+    rv = client.get("/")
+    assert rv.status_code == 201
+    assert rv.data == b"body"
+    assert rv.headers["X-Test"] == "yes"
+
+
+def test_tuple_return_with_headers(app, client):
+    @app.route("/")
+    async def index():
+        return "body", {"X-Test": "yes"}
+
+    rv = client.get("/")
     assert rv.status_code == 200
-    assert not rv.data  # head truncates
-    assert client.post("/more").data == b"POST"
-    assert client.get("/more").data == b"GET"
-    rv = client.delete("/more")
-    assert rv.status_code == 405
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS", "POST"]
+    assert rv.headers["X-Test"] == "yes"
 
 
-def test_disallow_string_for_allowed_methods(app):
+def test_response_object(app, client):
+    @app.route("/")
+    async def index():
+        return Response("raw", status_code=202)
+
+    rv = client.get("/")
+    assert rv.status_code == 202
+    assert rv.data == b"raw"
+
+
+def test_path_parameters(app, client):
+    @app.route("/users/<int:user_id>")
+    async def show(user_id):
+        return f"User {user_id}"
+
+    assert client.get("/users/42").data == b"User 42"
+
+
+def test_path_parameters_string(app, client):
+    @app.route("/users/<name>")
+    async def show(name):
+        return f"User {name}"
+
+    assert client.get("/users/dave").data == b"User dave"
+
+
+def test_path_parameters_uuid(app, client):
+    @app.route("/users/<uuid:user_id>")
+    async def show(user_id):
+        return str(user_id)
+
+    value = "12345678-1234-5678-1234-567812345678"
+    assert client.get(f"/users/{value}").data == value.encode()
+
+
+def test_path_parameters_path(app, client):
+    @app.route("/files/<path:subpath>")
+    async def show(subpath):
+        return subpath
+
+    assert client.get("/files/a/b/c").data == b"a/b/c"
+
+
+def test_int_path_parameter_rejects_non_int(app, client):
+    @app.route("/users/<int:user_id>")
+    async def show(user_id):
+        return str(user_id)
+
+    assert client.get("/users/nope").status_code == 404
+
+
+def test_add_url_rule(app, client):
+    async def index():
+        return "added"
+
+    app.add_url_rule("/added", "added", index)
+    assert client.get("/added").data == b"added"
+
+
+def test_add_url_rule_requires_view_func(app):
     with pytest.raises(TypeError):
-        app.add_url_rule("/", methods="GET POST", endpoint="test")
-
-
-def test_url_mapping(app, client):
-    random_uuid4 = "7eb41166-9ebf-4d26-b771-ea3f54f8b383"
-
-    def index():
-        return pboot.request.method
-
-    def more():
-        return pboot.request.method
-
-    def options():
-        return random_uuid4
-
-    app.add_url_rule("/", "index", index)
-    app.add_url_rule("/more", "more", more, methods=["GET", "POST"])
-
-    # Issue 1288: Test that automatic options are not added
-    #             when non-uppercase 'options' in methods
-    app.add_url_rule("/options", "options", options, methods=["options"])
-
-    assert client.get("/").data == b"GET"
-    rv = client.post("/")
-    assert rv.status_code == 405
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS"]
-    rv = client.head("/")
-    assert rv.status_code == 200
-    assert not rv.data  # head truncates
-    assert client.post("/more").data == b"POST"
-    assert client.get("/more").data == b"GET"
-    rv = client.delete("/more")
-    assert rv.status_code == 405
-    assert sorted(rv.allow) == ["GET", "HEAD", "OPTIONS", "POST"]
-    rv = client.open("/options", method="OPTIONS")
-    assert rv.status_code == 200
-    assert random_uuid4 in rv.data.decode("utf-8")
-
-
-def test_werkzeug_routing(app, client):
-    from werkzeug.routing import Rule
-    from werkzeug.routing import Submount
-
-    app.url_map.add(
-        Submount("/foo", [Rule("/bar", endpoint="bar"), Rule("/", endpoint="index")])
-    )
-
-    def bar():
-        return "bar"
-
-    def index():
-        return "index"
-
-    app.view_functions["bar"] = bar
-    app.view_functions["index"] = index
-
-    assert client.get("/foo/").data == b"index"
-    assert client.get("/foo/bar").data == b"bar"
+        app.add_url_rule("/x")
 
 
 def test_endpoint_decorator(app, client):
-    from werkzeug.routing import Rule
-    from werkzeug.routing import Submount
+    @app.route("/custom")
+    @app.endpoint("custom")
+    async def index():
+        return "custom"
 
-    app.url_map.add(
-        Submount("/foo", [Rule("/bar", endpoint="bar"), Rule("/", endpoint="index")])
-    )
-
-    @app.endpoint("bar")
-    def bar():
-        return "bar"
-
-    @app.endpoint("index")
-    def index():
-        return "index"
-
-    assert client.get("/foo/").data == b"index"
-    assert client.get("/foo/bar").data == b"bar"
+    assert app.url_for("custom") == "/custom"
 
 
-def test_session_accessed(app: pboot.Pboot, client: PbootClient) -> None:
-    @app.post("/")
-    def do_set():
-        pboot.session["value"] = pboot.request.form["value"]
-        return "value set"
+def test_url_for(app, client):
+    @app.route("/target")
+    async def target():
+        return "target"
 
-    @app.get("/")
-    def do_get():
-        return pboot.session.get("value", "None")
+    @app.route("/link")
+    async def link():
+        from pboot import url_for
 
-    @app.get("/nothing")
-    def do_nothing() -> str:
+        return url_for("target")
+
+    assert client.get("/link").data == b"/target"
+
+
+def test_url_for_with_values(app):
+    @app.route("/users/<int:user_id>")
+    async def show(user_id):
         return ""
 
-    with client:
-        rv = client.get("/nothing")
-        assert "cookie" not in rv.vary
-        assert not app_ctx._session.accessed
-        assert not app_ctx._session.modified
-
-    with client:
-        rv = client.post(data={"value": "42"})
-        assert rv.text == "value set"
-        assert "cookie" in rv.vary
-        assert app_ctx._session.accessed
-        assert app_ctx._session.modified
-
-    with client:
-        rv = client.get()
-        assert rv.text == "42"
-        assert "cookie" in rv.vary
-        assert app_ctx._session.accessed
-        assert not app_ctx._session.modified
-
-    with client:
-        rv = client.get("/nothing")
-        assert rv.text == ""
-        assert "cookie" not in rv.vary
-        assert not app_ctx._session.accessed
-        assert not app_ctx._session.modified
+    assert app.url_for("show", user_id=3) == "/users/3"
 
 
-def test_session_path(app, client):
-    app.config.update(APPLICATION_ROOT="/foo")
+def test_url_for_unknown_endpoint(app):
+    from pboot.helpers import BuildError
 
+    with pytest.raises(BuildError):
+        app.url_for("does-not-exist")
+
+
+def test_404(app, client):
+    assert client.get("/missing").status_code == 404
+
+
+def test_405(app, client):
+    @app.route("/only-get")
+    async def index():
+        return "ok"
+
+    assert client.post("/only-get").status_code == 405
+
+
+def test_head_request(app, client):
     @app.route("/")
-    def index():
-        pboot.session["testing"] = 42
-        return "Hello World"
+    async def index():
+        return "body"
 
-    rv = client.get("/", "http://example.com:8080/foo")
-    assert "path=/foo" in rv.headers["set-cookie"].lower()
-
-
-def test_session_using_application_root(app, client):
-    class PrefixPathMiddleware:
-        def __init__(self, app, prefix):
-            self.app = app
-            self.prefix = prefix
-
-        def __call__(self, environ, start_response):
-            environ["SCRIPT_NAME"] = self.prefix
-            return self.app(environ, start_response)
-
-    app.wsgi_app = PrefixPathMiddleware(app.wsgi_app, "/bar")
-    app.config.update(APPLICATION_ROOT="/bar")
-
-    @app.route("/")
-    def index():
-        pboot.session["testing"] = 42
-        return "Hello World"
-
-    rv = client.get("/", "http://example.com:8080/")
-    assert "path=/bar" in rv.headers["set-cookie"].lower()
-
-
-def test_session_using_session_settings(app, client):
-    app.config.update(
-        SERVER_NAME="www.example.com:8080",
-        APPLICATION_ROOT="/test",
-        SESSION_COOKIE_DOMAIN=".example.com",
-        SESSION_COOKIE_HTTPONLY=False,
-        SESSION_COOKIE_SECURE=True,
-        SESSION_COOKIE_PARTITIONED=True,
-        SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_PATH="/",
-    )
-
-    @app.route("/")
-    def index():
-        pboot.session["testing"] = 42
-        return "Hello World"
-
-    @app.route("/clear")
-    def clear():
-        pboot.session.pop("testing", None)
-        return "Goodbye World"
-
-    rv = client.get("/", "http://www.example.com:8080/test/")
-    cookie = rv.headers["set-cookie"].lower()
-    # or condition for Werkzeug < 2.3
-    assert "domain=example.com" in cookie or "domain=.example.com" in cookie
-    assert "path=/" in cookie
-    assert "secure" in cookie
-    assert "httponly" not in cookie
-    assert "samesite" in cookie
-    assert "partitioned" in cookie
-
-    rv = client.get("/clear", "http://www.example.com:8080/test/")
-    cookie = rv.headers["set-cookie"].lower()
-    assert "session=;" in cookie
-    # or condition for Werkzeug < 2.3
-    assert "domain=example.com" in cookie or "domain=.example.com" in cookie
-    assert "path=/" in cookie
-    assert "secure" in cookie
-    assert "samesite" in cookie
-    assert "partitioned" in cookie
-
-
-def test_session_using_samesite_attribute(app, client):
-    @app.route("/")
-    def index():
-        pboot.session["testing"] = 42
-        return "Hello World"
-
-    app.config.update(SESSION_COOKIE_SAMESITE="invalid")
-
-    with pytest.raises(ValueError):
-        client.get("/")
-
-    app.config.update(SESSION_COOKIE_SAMESITE=None)
-    rv = client.get("/")
-    cookie = rv.headers["set-cookie"].lower()
-    assert "samesite" not in cookie
-
-    app.config.update(SESSION_COOKIE_SAMESITE="Strict")
-    rv = client.get("/")
-    cookie = rv.headers["set-cookie"].lower()
-    assert "samesite=strict" in cookie
-
-    app.config.update(SESSION_COOKIE_SAMESITE="Lax")
-    rv = client.get("/")
-    cookie = rv.headers["set-cookie"].lower()
-    assert "samesite=lax" in cookie
-
-
-def test_missing_session(app):
-    app.secret_key = None
-
-    def expect_exception(f, *args, **kwargs):
-        e = pytest.raises(RuntimeError, f, *args, **kwargs)
-        assert e.value.args and "session is unavailable" in e.value.args[0]
-
-    with app.test_request_context():
-        assert pboot.session.get("missing_key") is None
-        expect_exception(pboot.session.__setitem__, "foo", 42)
-        expect_exception(pboot.session.pop, "foo")
-
-
-def test_session_secret_key_fallbacks(app, client) -> None:
-    @app.post("/")
-    def set_session() -> str:
-        pboot.session["a"] = 1
-        return ""
-
-    @app.get("/")
-    def get_session() -> dict[str, t.Any]:
-        return dict(pboot.session)
-
-    # Set session with initial secret key, and two valid expiring keys
-    app.secret_key, app.config["SECRET_KEY_FALLBACKS"] = (
-        "0 key",
-        ["-1 key", "-2 key"],
-    )
-    client.post()
-    assert client.get().json == {"a": 1}
-    # Change secret key, session can't be loaded and appears empty
-    app.secret_key = "? key"
-    assert client.get().json == {}
-    # Rotate the valid keys, session can be loaded
-    app.secret_key, app.config["SECRET_KEY_FALLBACKS"] = (
-        "+1 key",
-        ["0 key", "-1 key"],
-    )
-    assert client.get().json == {"a": 1}
-
-
-def test_session_expiration(app, client):
-    permanent = True
-
-    @app.route("/")
-    def index():
-        pboot.session["test"] = 42
-        pboot.session.permanent = permanent
-        return ""
-
-    @app.route("/test")
-    def test():
-        return str(pboot.session.permanent)
-
-    rv = client.get("/")
-    assert "set-cookie" in rv.headers
-    match = re.search(r"(?i)\bexpires=([^;]+)", rv.headers["set-cookie"])
-    expires = parse_date(match.group())
-    expected = datetime.now(UTC) + app.permanent_session_lifetime
-    assert expires.year == expected.year
-    assert expires.month == expected.month
-    assert expires.day == expected.day
-
-    rv = client.get("/test")
-    assert rv.data == b"True"
-
-    permanent = False
-    rv = client.get("/")
-    assert "set-cookie" in rv.headers
-    match = re.search(r"\bexpires=([^;]+)", rv.headers["set-cookie"])
-    assert match is None
-
-
-def test_session_stored_last(app, client):
-    @app.after_request
-    def modify_session(response):
-        pboot.session["foo"] = 42
-        return response
-
-    @app.route("/")
-    def dump_session_contents():
-        return repr(pboot.session.get("foo"))
-
-    assert client.get("/").data == b"None"
-    assert client.get("/").data == b"42"
-
-
-def test_session_special_types(app, client):
-    now = datetime.now(UTC).replace(microsecond=0)
-    the_uuid = uuid.uuid4()
-
-    @app.route("/")
-    def dump_session_contents():
-        pboot.session["t"] = (1, 2, 3)
-        pboot.session["b"] = b"\xff"
-        pboot.session["m"] = Markup("<html>")
-        pboot.session["u"] = the_uuid
-        pboot.session["d"] = now
-        pboot.session["t_tag"] = {" t": "not-a-tuple"}
-        pboot.session["di_t_tag"] = {" t__": "not-a-tuple"}
-        pboot.session["di_tag"] = {" di": "not-a-dict"}
-        return "", 204
-
-    with client:
-        client.get("/")
-        s = pboot.session
-        assert s["t"] == (1, 2, 3)
-        assert type(s["b"]) is bytes  # noqa: E721
-        assert s["b"] == b"\xff"
-        assert type(s["m"]) is Markup  # noqa: E721
-        assert s["m"] == Markup("<html>")
-        assert s["u"] == the_uuid
-        assert s["d"] == now
-        assert s["t_tag"] == {" t": "not-a-tuple"}
-        assert s["di_t_tag"] == {" t__": "not-a-tuple"}
-        assert s["di_tag"] == {" di": "not-a-dict"}
-
-
-def test_session_cookie_setting(app):
-    is_permanent = True
-
-    @app.route("/bump")
-    def bump():
-        rv = pboot.session["foo"] = pboot.session.get("foo", 0) + 1
-        pboot.session.permanent = is_permanent
-        return str(rv)
-
-    @app.route("/read")
-    def read():
-        return str(pboot.session.get("foo", 0))
-
-    def run_test(expect_header):
-        with app.test_client() as c:
-            assert c.get("/bump").data == b"1"
-            assert c.get("/bump").data == b"2"
-            assert c.get("/bump").data == b"3"
-
-            rv = c.get("/read")
-            set_cookie = rv.headers.get("set-cookie")
-            assert (set_cookie is not None) == expect_header
-            assert rv.data == b"3"
-
-    is_permanent = True
-    app.config["SESSION_REFRESH_EACH_REQUEST"] = True
-    run_test(expect_header=True)
-
-    is_permanent = True
-    app.config["SESSION_REFRESH_EACH_REQUEST"] = False
-    run_test(expect_header=False)
-
-    is_permanent = False
-    app.config["SESSION_REFRESH_EACH_REQUEST"] = True
-    run_test(expect_header=False)
-
-    is_permanent = False
-    app.config["SESSION_REFRESH_EACH_REQUEST"] = False
-    run_test(expect_header=False)
-
-
-def test_session_vary_cookie(app, client):
-    @app.route("/set")
-    def set_session():
-        pboot.session["test"] = "test"
-        return ""
-
-    @app.route("/get")
-    def get():
-        return pboot.session.get("test")
-
-    @app.route("/getitem")
-    def getitem():
-        return pboot.session["test"]
-
-    @app.route("/setdefault")
-    def setdefault():
-        return pboot.session.setdefault("test", "default")
-
-    @app.route("/clear")
-    def clear():
-        pboot.session.clear()
-        return ""
-
-    @app.route("/vary-cookie-header-set")
-    def vary_cookie_header_set():
-        response = pboot.Response()
-        response.vary.add("Cookie")
-        pboot.session["test"] = "test"
-        return response
-
-    @app.route("/vary-header-set")
-    def vary_header_set():
-        response = pboot.Response()
-        response.vary.update(("Accept-Encoding", "Accept-Language"))
-        pboot.session["test"] = "test"
-        return response
-
-    @app.route("/no-vary-header")
-    def no_vary_header():
-        return ""
-
-    def expect(path, header_value="Cookie"):
-        rv = client.get(path)
-
-        if header_value:
-            # The 'Vary' key should exist in the headers only once.
-            assert len(rv.headers.get_all("Vary")) == 1
-            assert rv.headers["Vary"] == header_value
-        else:
-            assert "Vary" not in rv.headers
-
-    expect("/set")
-    expect("/get")
-    expect("/getitem")
-    expect("/setdefault")
-    expect("/clear")
-    expect("/vary-cookie-header-set")
-    expect("/vary-header-set", "Accept-Encoding, Accept-Language, Cookie")
-    expect("/no-vary-header", None)
-
-
-def test_session_refresh_vary(app, client):
-    @app.get("/login")
-    def login():
-        pboot.session["user_id"] = 1
-        pboot.session.permanent = True
-        return ""
-
-    @app.get("/ignored")
-    def ignored():
-        return ""
-
-    rv = client.get("/login")
-    assert rv.headers["Vary"] == "Cookie"
-    rv = client.get("/ignored")
-    assert rv.headers["Vary"] == "Cookie"
-
-
-def test_flashes(app, req_ctx):
-    assert not pboot.session.modified
-    pboot.flash("Zap")
-    pboot.session.modified = False
-    pboot.flash("Zip")
-    assert pboot.session.modified
-    assert list(pboot.get_flashed_messages()) == ["Zap", "Zip"]
-
-
-def test_extended_flashing(app):
-    # Be sure app.testing=True below, else tests can fail silently.
-    #
-    # Specifically, if app.testing is not set to True, the AssertionErrors
-    # in the view functions will cause a 500 response to the test client
-    # instead of propagating exceptions.
-
-    @app.route("/")
-    def index():
-        pboot.flash("Hello World")
-        pboot.flash("Hello World", "error")
-        pboot.flash(Markup("<em>Testing</em>"), "warning")
-        return ""
-
-    @app.route("/test/")
-    def test():
-        messages = pboot.get_flashed_messages()
-        assert list(messages) == [
-            "Hello World",
-            "Hello World",
-            Markup("<em>Testing</em>"),
-        ]
-        return ""
-
-    @app.route("/test_with_categories/")
-    def test_with_categories():
-        messages = pboot.get_flashed_messages(with_categories=True)
-        assert len(messages) == 3
-        assert list(messages) == [
-            ("message", "Hello World"),
-            ("error", "Hello World"),
-            ("warning", Markup("<em>Testing</em>")),
-        ]
-        return ""
-
-    @app.route("/test_filter/")
-    def test_filter():
-        messages = pboot.get_flashed_messages(
-            category_filter=["message"], with_categories=True
-        )
-        assert list(messages) == [("message", "Hello World")]
-        return ""
-
-    @app.route("/test_filters/")
-    def test_filters():
-        messages = pboot.get_flashed_messages(
-            category_filter=["message", "warning"], with_categories=True
-        )
-        assert list(messages) == [
-            ("message", "Hello World"),
-            ("warning", Markup("<em>Testing</em>")),
-        ]
-        return ""
-
-    @app.route("/test_filters_without_returning_categories/")
-    def test_filters2():
-        messages = pboot.get_flashed_messages(category_filter=["message", "warning"])
-        assert len(messages) == 2
-        assert messages[0] == "Hello World"
-        assert messages[1] == Markup("<em>Testing</em>")
-        return ""
-
-    # Create new test client on each test to clean flashed messages.
-
-    client = app.test_client()
-    client.get("/")
-    client.get("/test_with_categories/")
-
-    client = app.test_client()
-    client.get("/")
-    client.get("/test_filter/")
-
-    client = app.test_client()
-    client.get("/")
-    client.get("/test_filters/")
-
-    client = app.test_client()
-    client.get("/")
-    client.get("/test_filters_without_returning_categories/")
-
-
-def test_request_processing(app, client):
-    evts = []
-
-    @app.before_request
-    def before_request():
-        evts.append("before")
-
-    @app.after_request
-    def after_request(response):
-        response.data += b"|after"
-        evts.append("after")
-        return response
-
-    @app.route("/")
-    def index():
-        assert "before" in evts
-        assert "after" not in evts
-        return "request"
-
-    assert "after" not in evts
-    rv = client.get("/").data
-    assert "after" in evts
-    assert rv == b"request|after"
-
-
-def test_request_preprocessing_early_return(app, client):
-    evts = []
-
-    @app.before_request
-    def before_request1():
-        evts.append(1)
-
-    @app.before_request
-    def before_request2():
-        evts.append(2)
-        return "hello"
-
-    @app.before_request
-    def before_request3():
-        evts.append(3)
-        return "bye"
-
-    @app.route("/")
-    def index():
-        evts.append("index")
-        return "damnit"
-
-    rv = client.get("/").data.strip()
-    assert rv == b"hello"
-    assert evts == [1, 2]
-
-
-def test_after_request_processing(app, client):
-    @app.route("/")
-    def index():
-        @pboot.after_this_request
-        def foo(response):
-            response.headers["X-Foo"] = "a header"
-            return response
-
-        return "Test"
-
-    resp = client.get("/")
-    assert resp.status_code == 200
-    assert resp.headers["X-Foo"] == "a header"
-
-
-def test_teardown_request_handler(app, client):
-    called = []
-
-    @app.teardown_request
-    def teardown_request(exc):
-        called.append(True)
-        return "Ignored"
-
-    @app.route("/")
-    def root():
-        return "Response"
-
-    rv = client.get("/")
-    assert rv.status_code == 200
-    assert b"Response" in rv.data
-    assert len(called) == 1
-
-
-def test_teardown_request_handler_debug_mode(app, client):
-    called = []
-
-    @app.teardown_request
-    def teardown_request(exc):
-        called.append(True)
-        return "Ignored"
-
-    @app.route("/")
-    def root():
-        return "Response"
-
-    rv = client.get("/")
-    assert rv.status_code == 200
-    assert b"Response" in rv.data
-    assert len(called) == 1
-
-
-def test_teardown_request_handler_error(app, client):
-    called = []
-    app.testing = False
-
-    @app.teardown_request
-    def teardown_request1(exc):
-        assert type(exc) is ZeroDivisionError
-        called.append(True)
-        # This raises a new error and blows away sys.exc_info(), so we can
-        # test that all teardown_requests get passed the same original
-        # exception.
-        try:
-            raise TypeError()
-        except Exception:
-            pass
-
-    @app.teardown_request
-    def teardown_request2(exc):
-        assert type(exc) is ZeroDivisionError
-        called.append(True)
-        # This raises a new error and blows away sys.exc_info(), so we can
-        # test that all teardown_requests get passed the same original
-        # exception.
-        try:
-            raise TypeError()
-        except Exception:
-            pass
-
-    @app.route("/")
-    def fails():
-        raise ZeroDivisionError
-
-    rv = client.get("/")
-    assert rv.status_code == 500
-    assert b"Internal Server Error" in rv.data
-    assert len(called) == 2
-
-
-def test_before_after_request_order(app, client):
-    called = []
-
-    @app.before_request
-    def before1():
-        called.append(1)
-
-    @app.before_request
-    def before2():
-        called.append(2)
-
-    @app.after_request
-    def after1(response):
-        called.append(4)
-        return response
-
-    @app.after_request
-    def after2(response):
-        called.append(3)
-        return response
-
-    @app.teardown_request
-    def finish1(exc):
-        called.append(6)
-
-    @app.teardown_request
-    def finish2(exc):
-        called.append(5)
-
-    @app.route("/")
-    def index():
-        return "42"
-
-    rv = client.get("/")
-    assert rv.data == b"42"
-    assert called == [1, 2, 3, 4, 5, 6]
-
-
-def test_error_handling(app, client):
-    app.testing = False
-
-    @app.errorhandler(404)
-    def not_found(e):
-        return "not found", 404
-
-    @app.errorhandler(500)
-    def internal_server_error(e):
-        return "internal server error", 500
-
-    @app.errorhandler(Forbidden)
-    def forbidden(e):
-        return "forbidden", 403
-
-    @app.route("/")
-    def index():
-        pboot.abort(404)
-
-    @app.route("/error")
-    def error():
-        raise ZeroDivisionError
-
-    @app.route("/forbidden")
-    def error2():
-        pboot.abort(403)
-
-    rv = client.get("/")
-    assert rv.status_code == 404
-    assert rv.data == b"not found"
-    rv = client.get("/error")
-    assert rv.status_code == 500
-    assert b"internal server error" == rv.data
-    rv = client.get("/forbidden")
-    assert rv.status_code == 403
-    assert b"forbidden" == rv.data
-
-
-def test_error_handling_processing(app, client):
-    app.testing = False
-
-    @app.errorhandler(500)
-    def internal_server_error(e):
-        return "internal server error", 500
-
-    @app.route("/")
-    def broken_func():
-        raise ZeroDivisionError
-
-    @app.after_request
-    def after_request(resp):
-        resp.mimetype = "text/x-special"
-        return resp
-
-    resp = client.get("/")
-    assert resp.mimetype == "text/x-special"
-    assert resp.data == b"internal server error"
-
-
-def test_baseexception_error_handling(app, client):
-    app.testing = False
-
-    @app.route("/")
-    def broken_func():
-        raise KeyboardInterrupt()
-
-    with pytest.raises(KeyboardInterrupt):
-        client.get("/")
-
-
-def test_before_request_and_routing_errors(app, client):
-    @app.before_request
-    def attach_something():
-        pboot.g.something = "value"
-
-    @app.errorhandler(404)
-    def return_something(error):
-        return pboot.g.something, 404
-
-    rv = client.get("/")
-    assert rv.status_code == 404
-    assert rv.data == b"value"
-
-
-def test_user_error_handling(app, client):
-    class MyException(Exception):
-        pass
-
-    @app.errorhandler(MyException)
-    def handle_my_exception(e):
-        assert isinstance(e, MyException)
-        return "42"
-
-    @app.route("/")
-    def index():
-        raise MyException()
-
-    assert client.get("/").data == b"42"
-
-
-def test_http_error_subclass_handling(app, client):
-    class ForbiddenSubclass(Forbidden):
-        pass
-
-    @app.errorhandler(ForbiddenSubclass)
-    def handle_forbidden_subclass(e):
-        assert isinstance(e, ForbiddenSubclass)
-        return "banana"
-
-    @app.errorhandler(403)
-    def handle_403(e):
-        assert not isinstance(e, ForbiddenSubclass)
-        assert isinstance(e, Forbidden)
-        return "apple"
-
-    @app.route("/1")
-    def index1():
-        raise ForbiddenSubclass()
-
-    @app.route("/2")
-    def index2():
-        pboot.abort(403)
-
-    @app.route("/3")
-    def index3():
-        raise Forbidden()
-
-    assert client.get("/1").data == b"banana"
-    assert client.get("/2").data == b"apple"
-    assert client.get("/3").data == b"apple"
-
-
-def test_errorhandler_precedence(app, client):
-    class E1(Exception):
-        pass
-
-    class E2(Exception):
-        pass
-
-    class E3(E1, E2):
-        pass
-
-    @app.errorhandler(E2)
-    def handle_e2(e):
-        return "E2"
-
-    @app.errorhandler(Exception)
-    def handle_exception(e):
-        return "Exception"
-
-    @app.route("/E1")
-    def raise_e1():
-        raise E1
-
-    @app.route("/E3")
-    def raise_e3():
-        raise E3
-
-    rv = client.get("/E1")
-    assert rv.data == b"Exception"
-
-    rv = client.get("/E3")
-    assert rv.data == b"E2"
-
-
-@pytest.mark.parametrize(
-    ("debug", "trap", "expect_key", "expect_abort"),
-    [(False, None, True, True), (True, None, False, True), (False, True, False, False)],
-)
-def test_trap_bad_request_key_error(app, client, debug, trap, expect_key, expect_abort):
-    app.config["DEBUG"] = debug
-    app.config["TRAP_BAD_REQUEST_ERRORS"] = trap
-
-    @app.route("/key")
-    def fail():
-        pboot.request.form["missing_key"]
-
-    @app.route("/abort")
-    def allow_abort():
-        pboot.abort(400)
-
-    if expect_key:
-        rv = client.get("/key")
-        assert rv.status_code == 400
-        assert b"missing_key" not in rv.data
-    else:
-        with pytest.raises(BadRequestKeyError) as exc_info:
-            client.get("/key")
-
-        assert "missing_key" in exc_info.value.get_response().get_data(as_text=True)
-
-    if expect_abort:
-        rv = client.get("/abort")
-        assert rv.status_code == 400
-    else:
-        with pytest.raises(BadRequest):
-            client.get("/abort")
-
-
-def test_trapping_of_all_http_exceptions(app, client):
-    app.config["TRAP_HTTP_EXCEPTIONS"] = True
-
-    @app.route("/fail")
-    def fail():
-        pboot.abort(404)
-
-    with pytest.raises(NotFound):
-        client.get("/fail")
-
-
-def test_error_handler_after_processor_error(app, client):
-    app.testing = False
-
-    @app.before_request
-    def before_request():
-        if _trigger == "before":
-            raise ZeroDivisionError
-
-    @app.after_request
-    def after_request(response):
-        if _trigger == "after":
-            raise ZeroDivisionError
-
-        return response
-
-    @app.route("/")
-    def index():
-        return "Foo"
-
-    @app.errorhandler(500)
-    def internal_server_error(e):
-        return "Hello Server Error", 500
-
-    for _trigger in "before", "after":
-        rv = client.get("/")
-        assert rv.status_code == 500
-        assert rv.data == b"Hello Server Error"
-
-
-def test_enctype_debug_helper(app, client):
-    from pboot.debughelpers import DebugFilesKeyError
-
-    app.debug = True
-
-    @app.route("/fail", methods=["POST"])
-    def index():
-        return pboot.request.files["foo"].filename
-
-    with pytest.raises(DebugFilesKeyError) as e:
-        client.post("/fail", data={"foo": "index.txt"})
-    assert "no file contents were transmitted" in str(e.value)
-    assert "This was submitted: 'index.txt'" in str(e.value)
-
-
-def test_response_types(app, client):
-    @app.route("/text")
-    def from_text():
-        return "Hällo Wörld"
-
-    @app.route("/bytes")
-    def from_bytes():
-        return "Hällo Wörld".encode()
-
-    @app.route("/full_tuple")
-    def from_full_tuple():
-        return (
-            "Meh",
-            400,
-            {"X-Foo": "Testing", "Content-Type": "text/plain; charset=utf-8"},
-        )
-
-    @app.route("/text_headers")
-    def from_text_headers():
-        return "Hello", {"X-Foo": "Test", "Content-Type": "text/plain; charset=utf-8"}
-
-    @app.route("/text_status")
-    def from_text_status():
-        return "Hi, status!", 400
-
-    @app.route("/response_headers")
-    def from_response_headers():
-        return (
-            pboot.Response(
-                "Hello world", 404, {"Content-Type": "text/html", "X-Foo": "Baz"}
-            ),
-            {"Content-Type": "text/plain", "X-Foo": "Bar", "X-Bar": "Foo"},
-        )
-
-    @app.route("/response_status")
-    def from_response_status():
-        return app.response_class("Hello world", 400), 500
-
-    @app.route("/wsgi")
-    def from_wsgi():
-        return NotFound()
-
-    @app.route("/dict")
-    def from_dict():
-        return {"foo": "bar"}, 201
-
-    @app.route("/list")
-    def from_list():
-        return ["foo", "bar"], 201
-
-    assert client.get("/text").data == "Hällo Wörld".encode()
-    assert client.get("/bytes").data == "Hällo Wörld".encode()
-
-    rv = client.get("/full_tuple")
-    assert rv.data == b"Meh"
-    assert rv.headers["X-Foo"] == "Testing"
-    assert rv.status_code == 400
-    assert rv.mimetype == "text/plain"
-
-    rv = client.get("/text_headers")
-    assert rv.data == b"Hello"
-    assert rv.headers["X-Foo"] == "Test"
-    assert rv.status_code == 200
-    assert rv.mimetype == "text/plain"
-
-    rv = client.get("/text_status")
-    assert rv.data == b"Hi, status!"
-    assert rv.status_code == 400
-    assert rv.mimetype == "text/html"
-
-    rv = client.get("/response_headers")
-    assert rv.data == b"Hello world"
-    assert rv.content_type == "text/plain"
-    assert rv.headers.getlist("X-Foo") == ["Bar"]
-    assert rv.headers["X-Bar"] == "Foo"
-    assert rv.status_code == 404
-
-    rv = client.get("/response_status")
-    assert rv.data == b"Hello world"
-    assert rv.status_code == 500
-
-    rv = client.get("/wsgi")
-    assert b"Not Found" in rv.data
-    assert rv.status_code == 404
-
-    rv = client.get("/dict")
-    assert rv.json == {"foo": "bar"}
-    assert rv.status_code == 201
-
-    rv = client.get("/list")
-    assert rv.json == ["foo", "bar"]
-    assert rv.status_code == 201
-
-
-def test_response_type_errors():
-    app = pboot.Pboot(__name__)
-    app.testing = True
-
-    @app.route("/none")
-    def from_none():
-        pass
-
-    @app.route("/small_tuple")
-    def from_small_tuple():
-        return ("Hello",)
-
-    @app.route("/large_tuple")
-    def from_large_tuple():
-        return "Hello", 234, {"X-Foo": "Bar"}, "???"
-
-    @app.route("/bad_type")
-    def from_bad_type():
-        return True
-
-    @app.route("/bad_wsgi")
-    def from_bad_wsgi():
-        return lambda: None
-
-    c = app.test_client()
-
-    with pytest.raises(TypeError) as e:
-        c.get("/none")
-
-    assert "returned None" in str(e.value)
-    assert "from_none" in str(e.value)
-
-    with pytest.raises(TypeError) as e:
-        c.get("/small_tuple")
-
-    assert "tuple must have the form" in str(e.value)
-
-    with pytest.raises(TypeError):
-        c.get("/large_tuple")
-
-    with pytest.raises(TypeError) as e:
-        c.get("/bad_type")
-
-    assert "it was a bool" in str(e.value)
-
-    with pytest.raises(TypeError):
-        c.get("/bad_wsgi")
-
-
-def test_make_response(app, req_ctx):
-    rv = pboot.make_response()
+    rv = client.head("/")
     assert rv.status_code == 200
     assert rv.data == b""
-    assert rv.mimetype == "text/html"
-
-    rv = pboot.make_response("Awesome")
-    assert rv.status_code == 200
-    assert rv.data == b"Awesome"
-    assert rv.mimetype == "text/html"
-
-    rv = pboot.make_response("W00t", 404)
-    assert rv.status_code == 404
-    assert rv.data == b"W00t"
-    assert rv.mimetype == "text/html"
-
-    rv = pboot.make_response(c for c in "Hello")
-    assert rv.status_code == 200
-    assert rv.data == b"Hello"
-    assert rv.mimetype == "text/html"
 
 
-def test_make_response_with_response_instance(app, req_ctx):
-    rv = pboot.make_response(pboot.jsonify({"msg": "W00t"}), 400)
-    assert rv.status_code == 400
-    assert rv.data == b'{"msg":"W00t"}\n'
-    assert rv.mimetype == "application/json"
+def test_request_context_is_active(app, client):
+    from pboot import has_request_context
+    from pboot import request
 
-    rv = pboot.make_response(pboot.Response(""), 400)
-    assert rv.status_code == 400
-    assert rv.data == b""
-    assert rv.mimetype == "text/html"
+    @app.route("/")
+    async def index():
+        assert has_request_context()
+        assert request.path == "/"
+        return "ok"
 
-    rv = pboot.make_response(
-        pboot.Response("", headers={"Content-Type": "text/html"}),
-        400,
-        [("X-Foo", "bar")],
-    )
-    assert rv.status_code == 400
-    assert rv.headers["Content-Type"] == "text/html"
-    assert rv.headers["X-Foo"] == "bar"
+    assert client.get("/").status_code == 200
 
 
-@pytest.mark.parametrize("compact", [True, False])
-def test_jsonify_no_prettyprint(app, compact):
-    app.json.compact = compact
-    rv = app.json.response({"msg": {"submsg": "W00t"}, "msg2": "foobar"})
-    data = rv.data.strip()
-    assert (b" " not in data) is compact
-    assert (b"\n" not in data) is compact
+def test_app_context_is_active(app, client):
+    from pboot import current_app
+    from pboot import has_app_context
+
+    @app.route("/")
+    async def index():
+        assert has_app_context()
+        assert current_app._get_current_object() is app
+        return "ok"
+
+    assert client.get("/").status_code == 200
 
 
-def test_jsonify_mimetype(app, req_ctx):
-    app.json.mimetype = "application/vnd.api+json"
-    msg = {"msg": {"submsg": "W00t"}}
-    rv = pboot.make_response(pboot.jsonify(msg), 200)
-    assert rv.mimetype == "application/vnd.api+json"
+def test_before_and_after_request(app, client):
+    @app.before_request
+    async def before():
+        from pboot import g
+
+        g.value = "before"
+
+    @app.after_request
+    async def after(response):
+        response.headers["X-Before"] = "yes"
+        return response
+
+    @app.route("/")
+    async def index():
+        from pboot import g
+
+        assert g.value == "before"
+        return "ok"
+
+    rv = client.get("/")
+    assert rv.headers["X-Before"] == "yes"
 
 
-def test_json_dump_dataclass(app, req_ctx):
-    from dataclasses import make_dataclass
+def test_before_request_can_short_circuit(app, client):
+    @app.before_request
+    async def before():
+        return "short", 401
 
-    Data = make_dataclass("Data", [("name", str)])
-    value = app.json.dumps(Data("Pboot"))
-    value = app.json.loads(value)
-    assert value == {"name": "Pboot"}
+    @app.route("/")
+    async def index():
+        raise AssertionError("should not be called")
+
+    rv = client.get("/")
+    assert rv.status_code == 401
+    assert rv.data == b"short"
 
 
-def test_jsonify_args_and_kwargs_check(app, req_ctx):
-    with pytest.raises(TypeError) as e:
-        pboot.jsonify("fake args", kwargs="fake")
-    assert "args or kwargs" in str(e.value)
+def test_after_this_request(app, client):
+    from pboot import after_this_request
+
+    @app.route("/")
+    async def index():
+        @after_this_request
+        def add_header(response):
+            response.headers["X-Extra"] = "1"
+
+        return "ok"
+
+    rv = client.get("/")
+    assert rv.headers["X-Extra"] == "1"
 
 
-def test_url_generation(app, req_ctx):
-    @app.route("/hello/<name>", methods=["POST"])
-    def hello():
+def test_teardown_request(app, client):
+    calls = []
+
+    @app.teardown_request
+    async def teardown(exc=None):
+        calls.append(exc)
+
+    @app.route("/")
+    async def index():
+        return "ok"
+
+    assert client.get("/").status_code == 200
+    assert len(calls) == 1
+
+
+def test_subclassing(app):
+    class MyPboot(Pboot):
         pass
 
-    assert pboot.url_for("hello", name="test x") == "/hello/test%20x"
-    assert (
-        pboot.url_for("hello", name="test x", _external=True)
-        == "http://localhost/hello/test%20x"
-    )
+    my_app = MyPboot(__name__)
+    assert my_app.name == __name__
+    assert isinstance(my_app.config, dict)
 
 
-def test_build_error_handler(app):
-    # Test base case, a URL which results in a BuildError.
-    with app.test_request_context():
-        pytest.raises(BuildError, pboot.url_for, "spam")
+def test_app_is_asgi_app(app, client):
+    @app.route("/")
+    async def index():
+        return "ok"
 
-    # Verify the error is re-raised if not the current exception.
-    try:
-        with app.test_request_context():
-            pboot.url_for("spam")
-    except BuildError as err:
-        error = err
-    try:
-        raise RuntimeError("Test case where BuildError is not current.")
-    except RuntimeError:
-        pytest.raises(BuildError, app.handle_url_build_error, error, "spam", {})
-
-    # Test a custom handler.
-    def handler(error, endpoint, values):
-        # Just a test.
-        return "/test_handler/"
-
-    app.url_build_error_handlers.append(handler)
-    with app.test_request_context():
-        assert pboot.url_for("spam") == "/test_handler/"
+    # The app is an ASGI callable.
+    assert callable(app)
 
 
-def test_build_error_handler_reraise(app):
-    # Test a custom handler which reraises the BuildError
-    def handler_raises_build_error(error, endpoint, values):
-        raise error
+def test_static_files(tmp_dir):
+    static = tmp_dir / "static"
+    static.mkdir()
+    (static / "file.txt").write_text("static content")
 
-    app.url_build_error_handlers.append(handler_raises_build_error)
-
-    with app.test_request_context():
-        pytest.raises(BuildError, pboot.url_for, "not.existing")
-
-
-def test_url_for_passes_special_values_to_build_error_handler(app):
-    @app.url_build_error_handlers.append
-    def handler(error, endpoint, values):
-        assert values == {
-            "_external": False,
-            "_anchor": None,
-            "_method": None,
-            "_scheme": None,
-        }
-        return "handled"
-
-    with app.test_request_context():
-        pboot.url_for("/")
-
-
-def test_static_files(app, client):
-    with client.get("/static/index.html") as rv:
-        assert rv.status_code == 200
-        assert rv.data.strip() == b"<h1>Hello World!</h1>"
-        with app.test_request_context():
-            assert (
-                pboot.url_for("static", filename="index.html") == "/static/index.html"
-            )
-
-
-def test_static_url_path():
-    app = pboot.Pboot(__name__, static_url_path="/foo")
-    app.testing = True
-
-    with app.test_client().get("/foo/index.html") as rv:
-        assert rv.status_code == 200
-
-    with app.test_request_context():
-        assert pboot.url_for("static", filename="index.html") == "/foo/index.html"
-
-
-def test_static_url_path_with_ending_slash():
-    app = pboot.Pboot(__name__, static_url_path="/foo/")
-    app.testing = True
-
-    with app.test_client().get("/foo/index.html") as rv:
-        assert rv.status_code == 200
-
-    with app.test_request_context():
-        assert pboot.url_for("static", filename="index.html") == "/foo/index.html"
-
-
-def test_static_url_empty_path(app):
-    app = pboot.Pboot(__name__, static_folder="", static_url_path="")
-
-    with app.test_client().open("/static/index.html", method="GET") as rv:
-        assert rv.status_code == 200
-
-
-def test_static_url_empty_path_default(app):
-    app = pboot.Pboot(__name__, static_folder="")
-
-    with app.test_client().open("/static/index.html", method="GET") as rv:
-        assert rv.status_code == 200
-
-
-def test_static_folder_with_pathlib_path(app):
-    from pathlib import Path
-
-    app = pboot.Pboot(__name__, static_folder=Path("static"))
-
-    with app.test_client().open("/static/index.html", method="GET") as rv:
-        assert rv.status_code == 200
-
-
-def test_static_folder_with_ending_slash():
-    app = pboot.Pboot(__name__, static_folder="static/")
-
-    @app.route("/<path:path>")
-    def catch_all(path):
-        return path
-
-    rv = app.test_client().get("/catch/all")
-    assert rv.data == b"catch/all"
-
-
-def test_static_route_with_host_matching():
-    app = pboot.Pboot(__name__, host_matching=True, static_host="example.com")
-    c = app.test_client()
-
-    with c.get("http://example.com/static/index.html") as rv:
-        assert rv.status_code == 200
-
-    with app.test_request_context():
-        rv = pboot.url_for("static", filename="index.html", _external=True)
-        assert rv == "http://example.com/static/index.html"
-    # Providing static_host without host_matching=True should error.
-    with pytest.raises(AssertionError):
-        pboot.Pboot(__name__, static_host="example.com")
-    # Providing host_matching=True with static_folder
-    # but without static_host should error.
-    with pytest.raises(AssertionError):
-        pboot.Pboot(__name__, host_matching=True)
-    # Providing host_matching=True without static_host
-    # but with static_folder=None should not error.
-    pboot.Pboot(__name__, host_matching=True, static_folder=None)
-
-
-def test_request_locals():
-    assert repr(pboot.g) == "<LocalProxy unbound>"
-    assert not pboot.g
-
-
-werkzeug_3_2 = importlib.metadata.version("werkzeug") >= "3.2."
-
-
-@pytest.mark.parametrize(
-    ("subdomain_matching", "host_matching", "expect_subdomain", "expect_host"),
-    [
-        (False, False, "default", "default"),
-        (True, False, "abc", "<invalid>"),
-        (False, True, "abc", "default"),
-    ],
-)
-def test_server_name_matching(
-    subdomain_matching: bool,
-    host_matching: bool,
-    expect_subdomain: str,
-    expect_host: str,
-) -> None:
-    app = pboot.Pboot(
-        __name__,
-        subdomain_matching=subdomain_matching,
-        host_matching=host_matching,
-        static_host="example.test" if host_matching else None,
-    )
-    app.config["SERVER_NAME"] = "example.test"
-
-    @app.route("/", defaults={"name": "default"}, host="<name>")
-    @app.route("/", subdomain="<name>", host="<name>.example.test")
-    def index(name: str) -> str:
-        return name
+    app = Pboot("pboot_test")
+    app.app_root_path = str(tmp_dir)
+    app._register_static_route()
 
     client = app.test_client()
-
-    r = client.get(base_url="http://example.test")
-    assert r.text == "default"
-
-    r = client.get(base_url="http://abc.example.test")
-    assert r.text == expect_subdomain
-
-    with pytest.warns() if subdomain_matching else nullcontext():
-        r = client.get(base_url="http://xyz.other.test")
-
-        if werkzeug_3_2:
-            assert r.text == "default"
-        else:
-            assert r.text == expect_host
+    rv = client.get("/static/file.txt")
+    assert rv.status_code == 200
+    assert rv.data == b"static content"
 
 
-def test_server_name_subdomain():
-    app = pboot.Pboot(__name__, subdomain_matching=True)
-    client = app.test_client()
+def test_app_root_path(app):
+    import os
 
-    @app.route("/")
-    def index():
-        return "default"
-
-    @app.route("/", subdomain="foo")
-    def subdomain():
-        return "subdomain"
-
-    app.config["SERVER_NAME"] = "dev.local:5000"
-    rv = client.get("/")
-    assert rv.data == b"default"
-
-    rv = client.get("/", "http://dev.local:5000")
-    assert rv.data == b"default"
-
-    rv = client.get("/", "https://dev.local:5000")
-    assert rv.data == b"default"
-
-    app.config["SERVER_NAME"] = "dev.local:443"
-    rv = client.get("/", "https://dev.local")
-
-    # Werkzeug 1.0 fixes matching https scheme with 443 port
-    if rv.status_code != 404:
-        assert rv.data == b"default"
-
-    app.config["SERVER_NAME"] = "dev.local"
-    rv = client.get("/", "https://dev.local")
-    assert rv.data == b"default"
-
-    with pytest.warns(match="Current server name"):
-        rv = client.get("/", "http://foo.localhost")
-
-    if werkzeug_3_2:
-        assert rv.status_code == 200
-    else:
-        assert rv.status_code == 404
-
-    rv = client.get("/", "http://foo.dev.local")
-    assert rv.data == b"subdomain"
+    assert os.path.isdir(app.app_root_path)
 
 
-@pytest.mark.parametrize("key", ["TESTING", "PROPAGATE_EXCEPTIONS", "DEBUG", None])
-def test_exception_propagation(app, client, key):
-    app.testing = False
+def test_automatic_options(app, client):
+    @app.route("/", methods=["GET", "POST"])
+    async def index():
+        return "Hello World"
 
-    @app.route("/")
-    def index():
-        raise ZeroDivisionError
-
-    if key is not None:
-        app.config[key] = True
-
-        with pytest.raises(ZeroDivisionError):
-            client.get("/")
-    else:
-        assert client.get("/").status_code == 500
+    rv = client.open("/", method="OPTIONS")
+    assert rv.status_code == 200
+    assert "GET" in rv.headers["Allow"]
+    assert "POST" in rv.headers["Allow"]
 
 
-@pytest.mark.parametrize("debug", [True, False])
-@pytest.mark.parametrize("use_debugger", [True, False])
-@pytest.mark.parametrize("use_reloader", [True, False])
-@pytest.mark.parametrize("propagate_exceptions", [None, True, False])
-def test_werkzeug_passthrough_errors(
-    monkeypatch, debug, use_debugger, use_reloader, propagate_exceptions, app
-):
-    rv = {}
+def test_automatic_options_can_be_disabled(app, client):
+    @app.route("/", provide_automatic_options=False)
+    async def index():
+        return "Hello World"
 
-    # Mocks werkzeug.serving.run_simple method
-    def run_simple_mock(*args, **kwargs):
-        rv["passthrough_errors"] = kwargs.get("passthrough_errors")
-
-    monkeypatch.setattr(werkzeug.serving, "run_simple", run_simple_mock)
-    app.config["PROPAGATE_EXCEPTIONS"] = propagate_exceptions
-    app.run(debug=debug, use_debugger=use_debugger, use_reloader=use_reloader)
+    assert client.open("/", method="OPTIONS").status_code == 405
 
 
-def test_url_processors(app, client):
-    @app.url_defaults
-    def add_language_code(endpoint, values):
-        if pboot.g.lang_code is not None and app.url_map.is_endpoint_expecting(
-            endpoint, "lang_code"
-        ):
-            values.setdefault("lang_code", pboot.g.lang_code)
+def test_url_value_preprocessor(app, client):
+    from pboot import request
 
     @app.url_value_preprocessor
-    def pull_lang_code(endpoint, values):
-        pboot.g.lang_code = values.pop("lang_code", None)
+    def process(request):
+        request.path_params["extra"] = "value"
 
-    @app.route("/<lang_code>/")
-    def index():
-        return pboot.url_for("about")
+    @app.route("/items/<item_id>")
+    async def item(item_id):
+        return {"extra": request.path_params.get("extra")}
 
-    @app.route("/<lang_code>/about")
-    def about():
-        return pboot.url_for("something_else")
+    assert client.get("/items/1").json() == {"extra": "value"}
 
-    @app.route("/foo")
-    def something_else():
-        return pboot.url_for("about", lang_code="en")
 
-    assert client.get("/de/").data == b"/de/about"
-    assert client.get("/de/about").data == b"/foo"
-    assert client.get("/foo").data == b"/en/about"
+def test_url_defaults(app):
+    @app.url_defaults
+    def defaults(endpoint, values):
+        if endpoint == "target":
+            values.setdefault("item_id", 7)
+        return values
 
+    @app.route("/items/<int:item_id>")
+    async def target(item_id):
+        return ""
 
-def test_inject_blueprint_url_defaults(app):
-    bp = pboot.Blueprint("foo", __name__, template_folder="template")
+    assert app.url_for("target") == "/items/7"
 
-    @bp.url_defaults
-    def bp_defaults(endpoint, values):
-        values["page"] = "login"
 
-    @bp.route("/<page>")
-    def view(page):
-        pass
+def test_open_resource(app, tmp_dir):
+    (tmp_dir / "data.txt").write_text("content")
+    app.app_root_path = str(tmp_dir)
 
-    app.register_blueprint(bp)
+    with app.open_resource("data.txt") as f:
+        assert f.read() == b"content"
 
-    values = dict()
-    app.inject_url_defaults("foo.view", values)
-    expected = dict(page="login")
-    assert values == expected
 
-    with app.test_request_context("/somepage"):
-        url = pboot.url_for("foo.view")
-    expected = "/login"
-    assert url == expected
-
-
-def test_nonascii_pathinfo(app, client):
-    @app.route("/киртест")
-    def index():
-        return "Hello World!"
-
-    rv = client.get("/киртест")
-    assert rv.data == b"Hello World!"
-
-
-def test_no_setup_after_first_request(app, client):
-    app.debug = True
-
-    @app.route("/")
-    def index():
-        return "Awesome"
-
-    assert client.get("/").data == b"Awesome"
-
-    with pytest.raises(AssertionError) as exc_info:
-        app.add_url_rule("/foo", endpoint="late")
-
-    assert "setup method 'add_url_rule'" in str(exc_info.value)
-
-
-def test_routing_redirect_debugging(monkeypatch, app, client):
-    app.config["DEBUG"] = True
-
-    @app.route("/user/", methods=["GET", "POST"])
-    def user():
-        return pboot.request.form["status"]
-
-    # default redirect code preserves form data
-    rv = client.post("/user", data={"status": "success"}, follow_redirects=True)
-    assert rv.data == b"success"
-
-    # 301 and 302 raise error
-    monkeypatch.setattr(RequestRedirect, "code", 301)
-
-    with client, pytest.raises(AssertionError) as exc_info:
-        client.post("/user", data={"status": "error"}, follow_redirects=True)
-
-    assert "canonical URL 'http://localhost/user/'" in str(exc_info.value)
-
-
-def test_route_decorator_custom_endpoint(app, client):
-    app.debug = True
-
-    @app.route("/foo/")
-    def foo():
-        return pboot.request.endpoint
-
-    @app.route("/bar/", endpoint="bar")
-    def for_bar():
-        return pboot.request.endpoint
-
-    @app.route("/bar/123", endpoint="123")
-    def for_bar_foo():
-        return pboot.request.endpoint
-
-    with app.test_request_context():
-        assert pboot.url_for("foo") == "/foo/"
-        assert pboot.url_for("bar") == "/bar/"
-        assert pboot.url_for("123") == "/bar/123"
-
-    assert client.get("/foo/").data == b"foo"
-    assert client.get("/bar/").data == b"bar"
-    assert client.get("/bar/123").data == b"123"
-
-
-def test_get_method_on_g(app_ctx):
-    assert pboot.g.get("x") is None
-    assert pboot.g.get("x", 11) == 11
-    pboot.g.x = 42
-    assert pboot.g.get("x") == 42
-    assert pboot.g.x == 42
-
-
-def test_g_iteration_protocol(app_ctx):
-    pboot.g.foo = 23
-    pboot.g.bar = 42
-    assert "foo" in pboot.g
-    assert "foos" not in pboot.g
-    assert sorted(pboot.g) == ["bar", "foo"]
-
-
-def test_subdomain_basic_support():
-    app = pboot.Pboot(__name__, subdomain_matching=True)
-    app.config["SERVER_NAME"] = "localhost.localdomain"
-    client = app.test_client()
-
-    @app.route("/")
-    def normal_index():
-        return "normal index"
-
-    @app.route("/", subdomain="test")
-    def test_index():
-        return "test index"
-
-    rv = client.get("/", "http://localhost.localdomain/")
-    assert rv.data == b"normal index"
-
-    rv = client.get("/", "http://test.localhost.localdomain/")
-    assert rv.data == b"test index"
-
-
-def test_subdomain_matching():
-    app = pboot.Pboot(__name__, subdomain_matching=True)
-    client = app.test_client()
-    app.config["SERVER_NAME"] = "localhost.localdomain"
-
-    @app.route("/", subdomain="<user>")
-    def index(user):
-        return f"index for {user}"
-
-    rv = client.get("/", "http://mitsuhiko.localhost.localdomain/")
-    assert rv.data == b"index for mitsuhiko"
-
-
-def test_subdomain_matching_with_ports():
-    app = pboot.Pboot(__name__, subdomain_matching=True)
-    app.config["SERVER_NAME"] = "localhost.localdomain:3000"
-    client = app.test_client()
-
-    @app.route("/", subdomain="<user>")
-    def index(user):
-        return f"index for {user}"
-
-    rv = client.get("/", "http://mitsuhiko.localhost.localdomain:3000/")
-    assert rv.data == b"index for mitsuhiko"
-
-
-@pytest.mark.parametrize("matching", (False, True))
-def test_subdomain_matching_other_name(matching):
-    app = pboot.Pboot(__name__, subdomain_matching=matching)
-    app.config["SERVER_NAME"] = "localhost.localdomain:3000"
-    client = app.test_client()
-
-    @app.route("/")
-    def index():
-        return "", 204
-
-    with pytest.warns(match="Current server name") if matching else nullcontext():
-        # ip address can't match name, but will fall back to default
-        rv = client.get("/", "http://127.0.0.1:3000/")
-
-    if werkzeug_3_2:
-        assert rv.status_code == 204
-    else:
-        assert rv.status_code == 404 if matching else 204
-
-    # allow all subdomains if matching is disabled
-    rv = client.get("/", "http://www.localhost.localdomain:3000/")
-    assert rv.status_code == 404 if matching else 204
-
-
-def test_multi_route_rules(app, client):
-    @app.route("/")
-    @app.route("/<test>/")
-    def index(test="a"):
-        return test
-
-    rv = client.open("/")
-    assert rv.data == b"a"
-    rv = client.open("/b/")
-    assert rv.data == b"b"
-
-
-def test_multi_route_class_views(app, client):
-    class View:
-        def __init__(self, app):
-            app.add_url_rule("/", "index", self.index)
-            app.add_url_rule("/<test>/", "index", self.index)
-
-        def index(self, test="a"):
-            return test
-
-    _ = View(app)
-    rv = client.open("/")
-    assert rv.data == b"a"
-    rv = client.open("/b/")
-    assert rv.data == b"b"
-
-
-def test_run_defaults(monkeypatch, app):
-    rv = {}
-
-    # Mocks werkzeug.serving.run_simple method
-    def run_simple_mock(*args, **kwargs):
-        rv["result"] = "running..."
-
-    monkeypatch.setattr(werkzeug.serving, "run_simple", run_simple_mock)
-    app.run()
-    assert rv["result"] == "running..."
-
-
-def test_run_server_port(monkeypatch, app):
-    rv = {}
-
-    # Mocks werkzeug.serving.run_simple method
-    def run_simple_mock(hostname, port, application, *args, **kwargs):
-        rv["result"] = f"running on {hostname}:{port} ..."
-
-    monkeypatch.setattr(werkzeug.serving, "run_simple", run_simple_mock)
-    hostname, port = "localhost", 8000
-    app.run(hostname, port, debug=True)
-    assert rv["result"] == f"running on {hostname}:{port} ..."
-
-
-@pytest.mark.parametrize(
-    "host,port,server_name,expect_host,expect_port",
-    (
-        (None, None, "pocoo.org:8080", "pocoo.org", 8080),
-        ("localhost", None, "pocoo.org:8080", "localhost", 8080),
-        (None, 80, "pocoo.org:8080", "pocoo.org", 80),
-        ("localhost", 80, "pocoo.org:8080", "localhost", 80),
-        ("localhost", 0, "localhost:8080", "localhost", 0),
-        (None, None, "localhost:8080", "localhost", 8080),
-        (None, None, "localhost:0", "localhost", 0),
-        (None, None, "[::1]:8080", "::1", 8080),
-    ),
-)
-def test_run_from_config(
-    monkeypatch, host, port, server_name, expect_host, expect_port, app
-):
-    def run_simple_mock(hostname, port, *args, **kwargs):
-        assert hostname == expect_host
-        assert port == expect_port
-
-    monkeypatch.setattr(werkzeug.serving, "run_simple", run_simple_mock)
-    app.config["SERVER_NAME"] = server_name
-    app.run(host, port)
-
-
-def test_max_cookie_size(app, client, recwarn):
-    app.config["MAX_COOKIE_SIZE"] = 100
-
-    # outside app context, default to Werkzeug static value,
-    # which is also the default config
-    response = pboot.Response()
-    default = pboot.Pboot.default_config["MAX_COOKIE_SIZE"]
-    assert response.max_cookie_size == default
-
-    # inside app context, use app config
-    with app.app_context():
-        assert pboot.Response().max_cookie_size == 100
-
-    @app.route("/")
-    def index():
-        r = pboot.Response("", status=204)
-        r.set_cookie("foo", "bar" * 100)
-        return r
-
-    client.get("/")
-    assert len(recwarn) == 1
-    w = recwarn.pop()
-    assert "cookie is too large" in str(w.message)
-
-    app.config["MAX_COOKIE_SIZE"] = 0
-
-    client.get("/")
-    assert len(recwarn) == 0
-
-
-@require_cpython_gc
-def test_app_freed_on_zero_refcount():
-    # A Pboot instance should not create a reference cycle that prevents CPython
-    # from freeing it when all external references to it are released (see #3761).
-    gc.disable()
-    try:
-        app = pboot.Pboot(__name__)
-        assert app.view_functions["static"]
-        weak = weakref.ref(app)
-        assert weak() is not None
-        del app
-        assert weak() is None
-    finally:
-        gc.enable()
+def test_instance_path(app):
+    assert isinstance(app.instance_path, str)

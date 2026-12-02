@@ -1,21 +1,70 @@
+"""Blueprints.
+
+A blueprint is a reusable group of routes and handlers that can be
+registered on an application.
+"""
+
 from __future__ import annotations
 
 import os
 import typing as t
-from datetime import timedelta
 
-from .cli import AppGroup
-from .globals import current_app
-from .helpers import send_from_directory
-from .sansio.blueprints import Blueprint as SansioBlueprint
-from .sansio.blueprints import BlueprintSetupState as BlueprintSetupState  # noqa
-from .sansio.scaffold import _sentinel
+from .routing import APIRouter
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from .wrappers import Response
+    from .app import Pboot
 
 
-class Blueprint(SansioBlueprint):
+class BlueprintSetupState:
+    """The state of a blueprint while it is being registered."""
+
+    def __init__(
+        self, blueprint: Blueprint, app: Pboot, options: dict[str, t.Any]
+    ) -> None:
+        self.blueprint = blueprint
+        self.app = app
+        self.options = options
+        self.url_prefix = options.get("url_prefix", self.blueprint.url_prefix)
+        self.name_prefix = options.get("name_prefix", "")
+        self.blueprint_name = f"{self.name_prefix}{blueprint.name}"
+        self.chain: list[str] = list(options.get("pboot_chain", []))
+
+    def add_url_rule(
+        self,
+        rule: str,
+        endpoint: str | None = None,
+        view_func: t.Callable[..., t.Any] | None = None,
+        **options: t.Any,
+    ) -> None:
+        """Register a URL rule on the application."""
+        if self.url_prefix:
+            rule = "/".join((self.url_prefix.rstrip("/"), rule.lstrip("/")))
+
+        if endpoint is None:
+            endpoint = getattr(view_func, "__name__", "view")
+
+        full_endpoint = f"{self.blueprint_name}.{endpoint}"
+
+        options.setdefault("pboot_blueprints", [*self.chain])
+
+        self.app.add_url_rule(rule, full_endpoint, view_func, **options)
+
+
+class Blueprint:
+    """A collection of routes and handlers that can be registered on an
+    application.
+
+    .. code-block:: python
+
+        from pboot import Blueprint
+
+        bp = Blueprint("api", __name__)
+
+        @bp.get("/ping")
+        async def ping():
+            return {"msg": "pong"}
+    """
+
     def __init__(
         self,
         name: str,
@@ -24,105 +73,356 @@ class Blueprint(SansioBlueprint):
         static_url_path: str | None = None,
         template_folder: str | os.PathLike[str] | None = None,
         url_prefix: str | None = None,
-        subdomain: str | None = None,
-        url_defaults: dict[str, t.Any] | None = None,
         root_path: str | None = None,
-        cli_group: str | None = _sentinel,  # type: ignore
     ) -> None:
-        super().__init__(
-            name,
-            import_name,
-            static_folder,
-            static_url_path,
-            template_folder,
-            url_prefix,
-            subdomain,
-            url_defaults,
-            root_path,
-            cli_group,
-        )
+        self.name = name
+        self.import_name = import_name
+        self.static_folder = static_folder
+        self.static_url_path = static_url_path
+        self.template_folder = template_folder
+        self.url_prefix = url_prefix
+        self.root_path = root_path
 
-        #: The Click command group for registering CLI commands for this
-        #: object. The commands are available from the ``pboot`` command
-        #: once the application has been discovered and blueprints have
-        #: been registered.
-        self.cli = AppGroup()
+        self.deferred_functions: list[
+            tuple[t.Callable[[BlueprintSetupState], None], dict[str, t.Any]]
+        ] = []
 
-        # Set the name of the Click group in case someone wants to add
-        # the app's commands to another CLI tool.
-        self.cli.name = self.name
+        #: The router used for the FastAPI style routes of this blueprint.
+        self.router = APIRouter()
 
-    def get_send_file_max_age(self, filename: str | None) -> int | None:
-        """Used by :func:`send_file` to determine the ``max_age`` cache
-        value for a given file path if it wasn't passed.
+        self.before_request_funcs: list[t.Callable[..., t.Any]] = []
+        self.after_request_funcs: list[t.Callable[..., t.Any]] = []
+        self.teardown_request_funcs: list[t.Callable[..., t.Any]] = []
+        self.teardown_appcontext_funcs: list[t.Callable[..., t.Any]] = []
+        self.template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
+        self.url_value_preprocessors: list[t.Callable[..., t.Any]] = []
+        self.url_defaults: list[t.Callable[..., t.Any]] = []
+        self.error_handlers: dict[
+            int | type[Exception], t.Callable[..., t.Any]
+        ] = {}
 
-        By default, this returns :data:`SEND_FILE_MAX_AGE_DEFAULT` from
-        the configuration of :data:`~pboot.current_app`. This defaults
-        to ``None``, which tells the browser to use conditional requests
-        instead of a timed cache, which is usually preferable.
+        self.app_template_context_processors: list[t.Callable[[], dict[str, t.Any]]] = []
+        self.app_url_value_preprocessors: list[t.Callable[..., t.Any]] = []
+        self.app_url_defaults: list[t.Callable[..., t.Any]] = []
+        self.app_error_handlers: dict[
+            int | type[Exception], t.Callable[..., t.Any]
+        ] = {}
 
-        Note this is a duplicate of the same method in the Pboot
-        class.
+        self._registered_apps: set[int] = set()
+        self._nested_blueprints: list[tuple[Blueprint, dict[str, t.Any]]] = []
 
-        .. versionchanged:: 2.0
-            The default configuration is ``None`` instead of 12 hours.
+    # -- registration ----------------------------------------------------
 
-        .. versionadded:: 0.9
+    def route(self, rule: str, **options: t.Any) -> t.Callable[[t.Any], t.Any]:
+        """Register a route on the blueprint."""
+
+        def decorator(f: t.Any) -> t.Any:
+            endpoint = options.pop("endpoint", None)
+            self.add_url_rule(rule, endpoint, f, **options)
+            return f
+
+        return decorator
+
+    def add_url_rule(
+        self,
+        rule: str,
+        endpoint: str | None = None,
+        view_func: t.Callable[..., t.Any] | None = None,
+        **options: t.Any,
+    ) -> None:
+        """Record a URL rule to register on the application."""
+        if view_func is None:
+            raise TypeError("add_url_rule() requires a view_func.")
+
+        def setup(state: BlueprintSetupState) -> None:
+            state.add_url_rule(rule, endpoint, view_func, **options)
+
+        self.record(setup)
+
+    def _method_route(self, method: str, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a route for the given method.
+
+        Paths that use the Flask syntax are registered as Flask style
+        routes, paths that use the FastAPI syntax are registered as API
+        routes on the blueprint's router.
         """
-        value = current_app.config["SEND_FILE_MAX_AGE_DEFAULT"]
 
-        if value is None:
+        def decorator(f: t.Any) -> t.Any:
+            if "<" in path:
+                self.add_url_rule(path, view_func=f, methods=[method], **kwargs)
+            else:
+                getattr(self.router, method.lower())(path, **kwargs)(f)
+            return f
+
+        return decorator
+
+    def get(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``GET`` route."""
+        return self._method_route("GET", path, **kwargs)
+
+    def post(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``POST`` route."""
+        return self._method_route("POST", path, **kwargs)
+
+    def put(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``PUT`` route."""
+        return self._method_route("PUT", path, **kwargs)
+
+    def delete(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``DELETE`` route."""
+        return self._method_route("DELETE", path, **kwargs)
+
+    def patch(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``PATCH`` route."""
+        return self._method_route("PATCH", path, **kwargs)
+
+    def head(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``HEAD`` route."""
+        return self._method_route("HEAD", path, **kwargs)
+
+    def options(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register an ``OPTIONS`` route."""
+        return self._method_route("OPTIONS", path, **kwargs)
+
+    def trace(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``TRACE`` route."""
+        return self._method_route("TRACE", path, **kwargs)
+
+    def record(
+        self, func: t.Callable[[BlueprintSetupState], None]
+    ) -> t.Callable[[BlueprintSetupState], None]:
+        """Record a function to run when the blueprint is registered."""
+        self.deferred_functions.append((func, {}))
+        return func
+
+    def record_once(
+        self, func: t.Callable[[BlueprintSetupState], None]
+    ) -> t.Callable[[BlueprintSetupState], None]:
+        """Record a function to run once when the blueprint is registered."""
+        return self.record(func)
+
+    # -- hooks -----------------------------------------------------------
+
+    def before_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run before requests to this blueprint."""
+        self.before_request_funcs.append(f)
+        return f
+
+    def after_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run after requests to this blueprint."""
+        self.after_request_funcs.append(f)
+        return f
+
+    def teardown_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run when a request to this blueprint ends."""
+        self.teardown_request_funcs.append(f)
+        return f
+
+    def teardown_appcontext(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a function to run when the app context ends."""
+        self.teardown_appcontext_funcs.append(f)
+        return f
+
+    def context_processor(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a template context processor."""
+        self.template_context_processors.append(f)
+        return f
+
+    def url_value_preprocessor(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a URL value preprocessor."""
+        self.url_value_preprocessors.append(f)
+        return f
+
+    def url_defaults(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a URL defaults provider."""
+        self.url_defaults.append(f)
+        return f
+
+    def errorhandler(
+        self, code_or_exception: int | type[Exception]
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an error handler for this blueprint."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.error_handlers[code_or_exception] = f
+            return f
+
+        return decorator
+
+    # -- app wide hooks --------------------------------------------------
+
+    def before_app_request(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a function to run before every request."""
+        self.record(lambda state: state.app.before_request_funcs.setdefault(None, []).append(f))
+        return f
+
+    def after_app_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register a function to run after every request."""
+        self.record(lambda state: state.app.after_request_funcs.setdefault(None, []).append(f))
+        return f
+
+    def teardown_app_request(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register a function to run when every request ends."""
+        self.record(
+            lambda state: state.app.teardown_request_funcs.setdefault(None, []).append(f)
+        )
+        return f
+
+    def app_context_processor(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register an app-wide template context processor."""
+        self.record(lambda state: state.app.template_context_processors.append(f))
+        return f
+
+    def app_url_value_preprocessor(
+        self, f: t.Callable[..., t.Any]
+    ) -> t.Callable[..., t.Any]:
+        """Register an app-wide URL value preprocessor."""
+        self.record(
+            lambda state: state.app.url_value_preprocessors.setdefault(None, []).append(f)
+        )
+        return f
+
+    def app_url_defaults(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Register an app-wide URL defaults provider."""
+        self.record(
+            lambda state: state.app.url_default_functions.setdefault(None, []).append(f)
+        )
+        return f
+
+    def app_errorhandler(
+        self, code_or_exception: int | type[Exception]
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide error handler."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.record(
+                lambda state: state.app.register_error_handler(code_or_exception, f)
+            )
+            return f
+
+        return decorator
+
+    # -- templates -------------------------------------------------------
+
+    def app_template_filter(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template filter."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.record(lambda state: state.app.template_filter(name)(f))
+            return f
+
+        return decorator
+
+    def app_template_test(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template test."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.record(lambda state: state.app.template_test(name)(f))
+            return f
+
+        return decorator
+
+    def app_template_global(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template global."""
+
+        def decorator(f: t.Any) -> t.Any:
+            self.record(lambda state: state.app.template_global(name)(f))
+            return f
+
+        return decorator
+
+    @property
+    def jinja_loader(self) -> t.Any:
+        """The Jinja loader for the blueprint's template folder."""
+        if not self.template_folder:
             return None
 
-        if isinstance(value, timedelta):
-            return int(value.total_seconds())
+        from jinja2 import FileSystemLoader
 
-        return value  # type: ignore[no-any-return]
+        folder = os.path.join(self.root_path or "", self.template_folder)
 
-    def send_static_file(self, filename: str) -> Response:
-        """The view function used to serve files from
-        :attr:`static_folder`. A route is automatically registered for
-        this view at :attr:`static_url_path` if :attr:`static_folder` is
-        set.
+        if not os.path.isdir(folder):
+            return None
 
-        Note this is a duplicate of the same method in the Pboot
-        class.
+        return FileSystemLoader(folder)
 
-        .. versionadded:: 0.5
+    # -- registration on the app -----------------------------------------
 
-        """
-        if not self.has_static_folder:
-            raise RuntimeError("'static_folder' must be set to serve static_files.")
+    def register(self, app: Pboot, options: dict[str, t.Any]) -> None:
+        """Register the blueprint on the application."""
+        name_prefix = options.get("name_prefix", "")
+        full_name = f"{name_prefix}{self.name}"
 
-        # send_file only knows to call get_send_file_max_age on the app,
-        # call it here so it works for blueprints too.
-        max_age = self.get_send_file_max_age(filename)
-        return send_from_directory(
-            t.cast(str, self.static_folder), filename, max_age=max_age
+        if "url_prefix" in options:
+            self.url_prefix = options["url_prefix"]
+
+        chain = [*options.get("pboot_chain", []), full_name]
+
+        state = BlueprintSetupState(self, app, {**options, "pboot_chain": chain})
+
+        for func, _options in self.deferred_functions:
+            func(state)
+
+        app.before_request_funcs.setdefault(full_name, []).extend(
+            self.before_request_funcs
         )
+        app.after_request_funcs.setdefault(full_name, []).extend(
+            self.after_request_funcs
+        )
+        app.teardown_request_funcs.setdefault(full_name, []).extend(
+            self.teardown_request_funcs
+        )
+        app.teardown_appcontext_funcs.extend(self.teardown_appcontext_funcs)
+        app.template_context_processors.extend(self.template_context_processors)
+        app.url_value_preprocessors.setdefault(full_name, []).extend(
+            self.url_value_preprocessors
+        )
+        app.url_default_functions.setdefault(full_name, []).extend(self.url_defaults)
 
-    def open_resource(
-        self, resource: str, mode: str = "rb", encoding: str | None = "utf-8"
-    ) -> t.IO[t.AnyStr]:
-        """Open a resource file relative to :attr:`root_path` for reading. The
-        blueprint-relative equivalent of the app's :meth:`~.Pboot.open_resource`
-        method.
+        for code_or_exception, f in self.error_handlers.items():
+            app.register_error_handler(code_or_exception, f)
 
-        :param resource: Path to the resource relative to :attr:`root_path`.
-        :param mode: Open the file in this mode. Only reading is supported,
-            valid values are ``"r"`` (or ``"rt"``) and ``"rb"``.
-        :param encoding: Open the file with this encoding when opening in text
-            mode. This is ignored when opening in binary mode.
+        if self.router.routes:
+            app.include_router(self.router, prefix=self.url_prefix or "")
 
-        .. versionchanged:: 3.1
-            Added the ``encoding`` parameter.
-        """
-        if mode not in {"r", "rt", "rb"}:
-            raise ValueError("Resources can only be opened for reading.")
+        app.blueprints[full_name] = self
+        self._registered_apps.add(id(app))
 
-        path = os.path.join(self.root_path, resource)
+        # Register nested blueprints.
+        for blueprint, blueprint_options in self._nested_blueprints:
+            child_options = dict(blueprint_options)
+            child_options.setdefault("name_prefix", f"{full_name}.")
+            child_options["pboot_chain"] = chain
 
-        if mode == "rb":
-            return open(path, mode)  # pyright: ignore
+            url_prefix = child_options.get("url_prefix") or blueprint.url_prefix
 
-        return open(path, mode, encoding=encoding)
+            if self.url_prefix and url_prefix:
+                url_prefix = "/".join(
+                    (self.url_prefix.rstrip("/"), url_prefix.lstrip("/"))
+                )
+
+            if url_prefix:
+                child_options["url_prefix"] = url_prefix
+
+            blueprint.register(app, child_options)
+
+    def register_blueprint(self, blueprint: Blueprint, **options: t.Any) -> None:
+        """Register a nested blueprint."""
+        self._nested_blueprints.append((blueprint, dict(options)))
+
+
+__all__ = ["Blueprint", "BlueprintSetupState"]

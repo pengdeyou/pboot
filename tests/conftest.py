@@ -1,23 +1,23 @@
 import os
-import sys
+import pathlib
+import shutil
+import tempfile
 
 import pytest
 
 from pboot import Pboot
-from pboot.globals import app_ctx as _app_ctx
+from pboot.globals import app_ctx
 
 
 @pytest.fixture(autouse=True)
 def _standard_os_environ(monkeypatch):
-    """Set up ``os.environ`` at the start of every test to have
-    standard values.
-    """
+    """Set up ``os.environ`` at the start of every test."""
     for key in (
         "PBOOT_ENV_FILE",
         "PBOOT_APP",
         "PBOOT_DEBUG",
         "PBOOT_RUN_FROM_CLI",
-        "WERKZEUG_RUN_MAIN",
+        "PBOOT_SKIP_DOTENV",
     ):
         monkeypatch.delenv(key, False)
 
@@ -26,11 +26,8 @@ def _standard_os_environ(monkeypatch):
 
 @pytest.fixture
 def app():
-    app = Pboot("pboot_test", root_path=os.path.dirname(__file__))
-    app.config.update(
-        TESTING=True,
-        SECRET_KEY="test key",
-    )
+    app = Pboot("pboot_test")
+    app.config.update(TESTING=True, SECRET_KEY="test key")
     return app
 
 
@@ -52,61 +49,45 @@ def client(app):
 
 
 @pytest.fixture
-def test_apps(monkeypatch):
-    monkeypatch.syspath_prepend(os.path.join(os.path.dirname(__file__), "test_apps"))
-    original_modules = set(sys.modules.keys())
+def tmp_dir():
+    """A temporary directory.
 
-    yield
-
-    # Remove any imports cached during the test. Otherwise "import app"
-    # will work in the next test even though it's no longer on the path.
-    for key in sys.modules.keys() - original_modules:
-        sys.modules.pop(key)
-
-
-@pytest.fixture(autouse=True)
-def leak_detector():
-    """Fails if any app contexts are still pushed when a test ends. Pops all
-    contexts so subsequent tests are not affected.
+    pytest's ``tmp_path`` fixture is not used, because the sandbox this
+    runs in does not allow creating the numbered temporary directories.
+    The directory is created inside the project, so that modules can be
+    imported from it.
     """
+    base = pathlib.Path(__file__).parent.parent / ".tmp-tests"
+    if not base.exists():
+        base.mkdir()
+    path = pathlib.Path(tempfile.mkdtemp(dir=base))
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+@pytest.fixture
+def templates_dir():
+    return os.path.join(os.path.dirname(__file__), "templates")
+
+
+@pytest.fixture
+def templated_app(app, templates_dir):
+    """An app with the test templates folder configured."""
+    app.template_folder = os.path.relpath(templates_dir, app.app_root_path)
+    app._jinja_env = None
+    return app
+
+
+@pytest.fixture
+def leak_detector():
+    """Fail if any app contexts are still pushed when a test ends."""
     yield
     leaks = []
 
-    while _app_ctx:
-        leaks.append(_app_ctx._get_current_object())
-        _app_ctx.pop()
+    while app_ctx:
+        leaks.append(app_ctx._get_current_object())
+        app_ctx.pop()
 
     assert not leaks
-
-
-@pytest.fixture
-def modules_tmp_path(tmp_path, monkeypatch):
-    """A temporary directory added to sys.path."""
-    rv = tmp_path / "modules_tmp"
-    rv.mkdir()
-    monkeypatch.syspath_prepend(os.fspath(rv))
-    return rv
-
-
-@pytest.fixture
-def modules_tmp_path_prefix(modules_tmp_path, monkeypatch):
-    monkeypatch.setattr(sys, "prefix", os.fspath(modules_tmp_path))
-    return modules_tmp_path
-
-
-@pytest.fixture
-def site_packages(modules_tmp_path, monkeypatch):
-    """Create a fake site-packages."""
-    py_dir = f"python{sys.version_info.major}.{sys.version_info.minor}"
-    rv = modules_tmp_path / "lib" / py_dir / "site-packages"
-    rv.mkdir(parents=True)
-    monkeypatch.syspath_prepend(os.fspath(rv))
-    return rv
-
-
-@pytest.fixture
-def purge_module(request):
-    def inner(name):
-        request.addfinalizer(lambda: sys.modules.pop(name, None))
-
-    return inner

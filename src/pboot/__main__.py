@@ -1,3 +1,3 @@
-from .cli import main
+from pboot.cli import main
 
 main()

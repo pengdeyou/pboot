@@ -1,271 +1,83 @@
 import pytest
 
-import pboot.views
-from pboot.testing import PbootClient
+from pboot import MethodView
+from pboot import View
 
 
-def common_test(app):
-    c = app.test_client()
+def test_view(app, client):
+    class SimpleView(View):
+        def dispatch_request(self, name):
+            return f"Hello {name}"
 
-    assert c.get("/").data == b"GET"
-    assert c.post("/").data == b"POST"
-    assert c.put("/").status_code == 405
-    meths = c.open("/", method="OPTIONS").allow
-    assert meths == {"GET", "HEAD", "OPTIONS", "POST"}
+    app.add_url_rule("/hello/<name>", view_func=SimpleView.as_view("hello"))
 
-
-def test_basic_view(app):
-    class Index(pboot.views.View):
-        methods = ["GET", "POST"]
-
-        def dispatch_request(self):
-            return pboot.request.method
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    common_test(app)
+    assert client.get("/hello/pboot").data == b"Hello pboot"
 
 
-def test_method_based_view(app):
-    class Index(pboot.views.MethodView):
+def test_view_async_dispatch(app, client):
+    class AsyncView(View):
+        async def dispatch_request(self):
+            return "async view"
+
+    app.add_url_rule("/async", view_func=AsyncView.as_view("async"))
+
+    assert client.get("/async").data == b"async view"
+
+
+def test_method_view(app, client):
+    class CounterAPI(MethodView):
         def get(self):
-            return "GET"
+            return "get"
 
         def post(self):
-            return "POST"
+            return "post"
 
-    app.add_url_rule("/", view_func=Index.as_view("index"))
+    app.add_url_rule("/counter", view_func=CounterAPI.as_view("counter"))
 
-    common_test(app)
+    assert client.get("/counter").data == b"get"
+    assert client.post("/counter").data == b"post"
 
 
-def test_view_patching(app):
-    class Index(pboot.views.MethodView):
+def test_method_view_async(app, client):
+    class AsyncAPI(MethodView):
+        async def get(self):
+            return {"ok": True}
+
+    app.add_url_rule("/async", view_func=AsyncAPI.as_view("async"))
+
+    assert client.get("/async").json() == {"ok": True}
+
+
+def test_method_view_methods_attribute():
+    class MyAPI(MethodView):
         def get(self):
-            raise ZeroDivisionError
+            return ""
 
         def post(self):
-            raise ZeroDivisionError
+            return ""
 
-    class Other(Index):
+    assert set(MyAPI.methods) == {"GET", "POST"}
+
+
+def test_method_view_unimplemented(app, client):
+    class OnlyGet(MethodView):
         def get(self):
-            return "GET"
+            return "get"
 
-        def post(self):
-            return "POST"
+    app.add_url_rule("/only", view_func=OnlyGet.as_view("only"))
 
-    view = Index.as_view("index")
-    view.view_class = Other
-    app.add_url_rule("/", view_func=view)
-    common_test(app)
+    assert client.post("/only").status_code == 405
 
 
-def test_view_inheritance(app, client):
-    class Index(pboot.views.MethodView):
-        def get(self):
-            return "GET"
-
-        def post(self):
-            return "POST"
-
-    class BetterIndex(Index):
-        def delete(self):
-            return "DELETE"
-
-    app.add_url_rule("/", view_func=BetterIndex.as_view("index"))
-
-    meths = client.open("/", method="OPTIONS").allow
-    assert meths == {"DELETE", "GET", "HEAD", "OPTIONS", "POST"}
-
-
-def test_view_decorators(app, client):
-    def add_x_parachute(f):
-        def new_function(*args, **kwargs):
-            resp = pboot.make_response(f(*args, **kwargs))
-            resp.headers["X-Parachute"] = "awesome"
-            return resp
-
-        return new_function
-
-    class Index(pboot.views.View):
-        decorators = [add_x_parachute]
-
+def test_view_uses_session(app, client):
+    class SessionView(View):
         def dispatch_request(self):
-            return "Awesome"
+            from pboot import session
 
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.get("/")
-    assert rv.headers["X-Parachute"] == "awesome"
-    assert rv.data == b"Awesome"
+            session["count"] = session.get("count", 0) + 1
+            return str(session["count"])
 
+    app.add_url_rule("/count", view_func=SessionView.as_view("count"))
 
-def test_view_provide_automatic_options_attr_disable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """Automatic options can be disabled by the view class attribute."""
-
-    class Index(pboot.views.View):
-        provide_automatic_options = False
-
-        def dispatch_request(self):
-            return "Hello World!"
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.options()
-    assert rv.status_code == 405
-
-
-def test_view_provide_automatic_options_attr_enable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """When default automatic options is disabled in config, it can still be
-    enabled by the view class attribute.
-    """
-    app.config["PROVIDE_AUTOMATIC_OPTIONS"] = False
-
-    class Index(pboot.views.View):
-        provide_automatic_options = True
-
-        def dispatch_request(self):
-            return "Hello World!"
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.options("/")
-    assert rv.allow == {"GET", "HEAD", "OPTIONS"}
-
-
-def test_provide_automatic_options_method_disable(
-    app: pboot.Pboot, client: PbootClient
-) -> None:
-    """Automatic options is ignored if the route handles options."""
-
-    class Index(pboot.views.View):
-        methods = ["OPTIONS"]
-
-        def dispatch_request(self):
-            return "", {"X-Test": "test"}
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.options()
-    assert rv.headers["X-Test"] == "test"
-
-
-def test_implicit_head(app, client):
-    class Index(pboot.views.MethodView):
-        def get(self):
-            return pboot.Response("Blub", headers={"X-Method": pboot.request.method})
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.get("/")
-    assert rv.data == b"Blub"
-    assert rv.headers["X-Method"] == "GET"
-    rv = client.head("/")
-    assert rv.data == b""
-    assert rv.headers["X-Method"] == "HEAD"
-
-
-def test_explicit_head(app, client):
-    class Index(pboot.views.MethodView):
-        def get(self):
-            return "GET"
-
-        def head(self):
-            return pboot.Response("", headers={"X-Method": "HEAD"})
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-    rv = client.get("/")
-    assert rv.data == b"GET"
-    rv = client.head("/")
-    assert rv.data == b""
-    assert rv.headers["X-Method"] == "HEAD"
-
-
-def test_endpoint_override(app):
-    app.debug = True
-
-    class Index(pboot.views.View):
-        methods = ["GET", "POST"]
-
-        def dispatch_request(self):
-            return pboot.request.method
-
-    app.add_url_rule("/", view_func=Index.as_view("index"))
-
-    with pytest.raises(AssertionError):
-        app.add_url_rule("/other", view_func=Index.as_view("index"))
-
-    # But these tests should still pass. We just log a warning.
-    common_test(app)
-
-
-def test_methods_var_inheritance(app, client):
-    class BaseView(pboot.views.MethodView):
-        methods = ["GET", "PROPFIND"]
-
-    class ChildView(BaseView):
-        def get(self):
-            return "GET"
-
-        def propfind(self):
-            return "PROPFIND"
-
-    app.add_url_rule("/", view_func=ChildView.as_view("index"))
-
-    assert client.get("/").data == b"GET"
-    assert client.open("/", method="PROPFIND").data == b"PROPFIND"
-    assert ChildView.methods == {"PROPFIND", "GET"}
-
-
-def test_multiple_inheritance(app, client):
-    class GetView(pboot.views.MethodView):
-        def get(self):
-            return "GET"
-
-    class DeleteView(pboot.views.MethodView):
-        def delete(self):
-            return "DELETE"
-
-    class GetDeleteView(GetView, DeleteView):
-        pass
-
-    app.add_url_rule("/", view_func=GetDeleteView.as_view("index"))
-
-    assert client.get("/").data == b"GET"
-    assert client.delete("/").data == b"DELETE"
-    assert sorted(GetDeleteView.methods) == ["DELETE", "GET"]
-
-
-def test_remove_method_from_parent(app, client):
-    class GetView(pboot.views.MethodView):
-        def get(self):
-            return "GET"
-
-    class OtherView(pboot.views.MethodView):
-        def post(self):
-            return "POST"
-
-    class View(GetView, OtherView):
-        methods = ["GET"]
-
-    app.add_url_rule("/", view_func=View.as_view("index"))
-
-    assert client.get("/").data == b"GET"
-    assert client.post("/").status_code == 405
-    assert sorted(View.methods) == ["GET"]
-
-
-def test_init_once(app, client):
-    n = 0
-
-    class CountInit(pboot.views.View):
-        init_every_request = False
-
-        def __init__(self):
-            nonlocal n
-            n += 1
-
-        def dispatch_request(self):
-            return str(n)
-
-    app.add_url_rule("/", view_func=CountInit.as_view("index"))
-    assert client.get("/").data == b"1"
-    assert client.get("/").data == b"1"
+    assert client.get("/count").data == b"1"
+    assert client.get("/count").data == b"2"

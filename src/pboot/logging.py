@@ -1,39 +1,33 @@
+"""Application logging."""
+
 from __future__ import annotations
 
 import logging
 import sys
 import typing as t
 
-from werkzeug.local import LocalProxy
-
 from .globals import request
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from .sansio.app import App
+    from .app import Pboot
 
 
-@LocalProxy
-def wsgi_errors_stream() -> t.TextIO:
-    """Find the most appropriate error stream for the application. If a request
-    is active, log to ``wsgi.errors``, otherwise use ``sys.stderr``.
+def errors_stream() -> t.TextIO:
+    """Find the most appropriate error stream for the application.
 
-    If you configure your own :class:`logging.StreamHandler`, you may want to
-    use this for the stream. If you are using file or dict configuration and
-    can't import this directly, you can refer to it as
-    ``ext://pboot.logging.wsgi_errors_stream``.
+    If a request is active, log to ``sys.stderr``, otherwise use
+    ``sys.stderr`` as well, as ASGI servers provide their own error
+    handling.
     """
-    if request:
-        return request.environ["wsgi.errors"]  # type: ignore[no-any-return]
-
     return sys.stderr
 
 
 def has_level_handler(logger: logging.Logger) -> bool:
     """Check if there is a handler in the logging chain that will handle the
-    given logger's :meth:`effective level <~logging.Logger.getEffectiveLevel>`.
+    given logger's effective level.
     """
     level = logger.getEffectiveLevel()
-    current = logger
+    current: logging.Logger | None = logger
 
     while current:
         if any(handler.level <= level for handler in current.handlers):
@@ -42,31 +36,23 @@ def has_level_handler(logger: logging.Logger) -> bool:
         if not current.propagate:
             break
 
-        current = current.parent  # type: ignore
+        current = current.parent  # type: ignore[assignment]
 
     return False
 
 
-#: Log messages to :func:`~pboot.logging.wsgi_errors_stream` with the format
+#: Log messages with the format
 #: ``[%(asctime)s] %(levelname)s in %(module)s: %(message)s``.
-default_handler = logging.StreamHandler(wsgi_errors_stream)  # type: ignore
+default_handler = logging.StreamHandler(errors_stream)
 default_handler.setFormatter(
     logging.Formatter("[%(asctime)s] %(levelname)s in %(module)s: %(message)s")
 )
 
 
-def create_logger(app: App) -> logging.Logger:
-    """Get the Pboot app's logger and configure it if needed.
+def create_logger(app: Pboot) -> logging.Logger:
+    """Get the application's logger and configure it if needed.
 
-    The logger name will be the same as
-    :attr:`app.import_name <pboot.Pboot.name>`.
-
-    When :attr:`~pboot.Pboot.debug` is enabled, set the logger level to
-    :data:`logging.DEBUG` if it is not set.
-
-    If there is no handler for the logger's effective level, add a
-    :class:`~logging.StreamHandler` for
-    :func:`~pboot.logging.wsgi_errors_stream` with a basic format.
+    The logger name will be the same as the application's import name.
     """
     logger = logging.getLogger(app.name)
 
@@ -77,3 +63,17 @@ def create_logger(app: App) -> logging.Logger:
         logger.addHandler(default_handler)
 
     return logger
+
+
+def wsgi_errors_stream() -> t.TextIO:
+    """Alias of :func:`errors_stream`, kept for compatibility."""
+    return errors_stream()
+
+
+__all__ = [
+    "create_logger",
+    "default_handler",
+    "errors_stream",
+    "has_level_handler",
+    "wsgi_errors_stream",
+]

@@ -1,298 +1,197 @@
+"""Test client and CLI runner."""
+
 from __future__ import annotations
 
-import importlib.metadata
 import typing as t
 from contextlib import contextmanager
-from contextlib import ExitStack
-from copy import copy
-from types import TracebackType
-from urllib.parse import urlsplit
 
-import werkzeug.test
 from click.testing import CliRunner
-from click.testing import Result
-from werkzeug.test import Client
-from werkzeug.wrappers import Request as BaseRequest
+from starlette.testclient import TestClient
 
-from .cli import ScriptInfo
-from .sessions import SessionMixin
+from .ctx import AppContext
+from .wrappers import Request as PbootRequest
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from _typeshed.wsgi import WSGIEnvironment
-    from werkzeug.test import TestResponse
-
     from .app import Pboot
 
 
-class EnvironBuilder(werkzeug.test.EnvironBuilder):
-    """An :class:`~werkzeug.test.EnvironBuilder`, that takes defaults from the
-    application.
+class PbootResponse:
+    """A test response with a Flask-style API.
 
-    :param app: The Pboot application to configure the environment from.
-    :param path: URL path being requested.
-    :param base_url: Base URL where the app is being served, which
-        ``path`` is relative to. If not given, built from
-        :data:`PREFERRED_URL_SCHEME`, ``subdomain``,
-        :data:`SERVER_NAME`, and :data:`APPLICATION_ROOT`.
-    :param subdomain: Subdomain name to append to :data:`SERVER_NAME`.
-    :param url_scheme: Scheme to use instead of
-        :data:`PREFERRED_URL_SCHEME`.
-    :param json: If given, this is serialized as JSON and passed as
-        ``data``. Also defaults ``content_type`` to
-        ``application/json``.
-    :param args: other positional arguments passed to
-        :class:`~werkzeug.test.EnvironBuilder`.
-    :param kwargs: other keyword arguments passed to
-        :class:`~werkzeug.test.EnvironBuilder`.
+    It wraps the underlying ``httpx`` response and adds the ``data``
+    attribute, which returns the raw response body.
+    """
+
+    def __init__(self, response: t.Any) -> None:
+        self._response = response
+
+    @property
+    def data(self) -> bytes:
+        """The raw response body."""
+        return self._response.content
+
+    def get_data(self, as_text: bool = False) -> bytes | str:
+        """Get the raw response body, optionally as text."""
+        if as_text:
+            return self._response.text
+        return self._response.content
+
+    @property
+    def status_code(self) -> int:
+        """The status code of the response."""
+        return self._response.status_code
+
+    @property
+    def status(self) -> str:
+        """The status of the response, such as ``"200 OK"``."""
+        return f"{self._response.status_code} {self._response.reason_phrase}"
+
+    @property
+    def headers(self) -> t.Any:
+        """The response headers."""
+        return self._response.headers
+
+    @property
+    def text(self) -> str:
+        """The response body as text."""
+        return self._response.text
+
+    def json(self, **kwargs: t.Any) -> t.Any:
+        """The response body parsed as JSON."""
+        return self._response.json(**kwargs)
+
+    @property
+    def cookies(self) -> t.Any:
+        """The response cookies."""
+        return self._response.cookies
+
+    def __getattr__(self, name: str) -> t.Any:
+        return getattr(self._response, name)
+
+
+class PbootClient:
+    """A test client for the application.
+
+    The client has a Flask-style API, and returns
+    :class:`PbootResponse` objects.
     """
 
     def __init__(
         self,
         app: Pboot,
-        path: str = "/",
-        base_url: str | None = None,
-        subdomain: str | None = None,
-        url_scheme: str | None = None,
-        *args: t.Any,
+        base_url: str = "http://testserver",
+        raise_server_exceptions: bool = True,
         **kwargs: t.Any,
     ) -> None:
-        assert not (base_url or subdomain or url_scheme) or (
-            base_url is not None
-        ) != bool(subdomain or url_scheme), (
-            'Cannot pass "subdomain" or "url_scheme" with "base_url".'
+        self.app = app
+        self.raise_server_exceptions = raise_server_exceptions
+        self._client = TestClient(
+            app,
+            base_url=base_url,
+            raise_server_exceptions=raise_server_exceptions,
+            **kwargs,
         )
 
-        if base_url is None:
-            http_host = app.config.get("SERVER_NAME") or "localhost"
-            app_root = app.config["APPLICATION_ROOT"]
+    @property
+    def cookies(self) -> t.Any:
+        """The client's cookie jar."""
+        return self._client.cookies
 
-            if subdomain:
-                http_host = f"{subdomain}.{http_host}"
+    def open(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a request.
 
-            if url_scheme is None:
-                url_scheme = app.config["PREFERRED_URL_SCHEME"]
-
-            url = urlsplit(path)
-            base_url = (
-                f"{url.scheme or url_scheme}://{url.netloc or http_host}"
-                f"/{app_root.lstrip('/')}"
-            )
-            path = url.path
-
-            if url.query:
-                path = f"{path}?{url.query}"
-
-        self.app = app
-        super().__init__(path, base_url, *args, **kwargs)
-
-    def json_dumps(self, obj: t.Any, **kwargs: t.Any) -> str:
-        """Serialize ``obj`` to a JSON-formatted string.
-
-        The serialization will be configured according to the config associated
-        with this EnvironBuilder's ``app``.
+        Accepts both ``open(path, method="POST")`` and
+        ``open("POST", path)``.
         """
-        return self.app.json.dumps(obj, **kwargs)
+        method = kwargs.pop("method", None)
 
+        if method is None:
+            if len(args) >= 2:
+                method, args = args[0], args[1:]
+            else:
+                method = "GET"
 
-_werkzeug_version = ""
+        return PbootResponse(self._client.request(method, *args, **kwargs))
 
+    def get(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``GET`` request."""
+        return PbootResponse(self._client.get(*args, **kwargs))
 
-def _get_werkzeug_version() -> str:
-    global _werkzeug_version
+    def post(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``POST`` request."""
+        return PbootResponse(self._client.post(*args, **kwargs))
 
-    if not _werkzeug_version:
-        _werkzeug_version = importlib.metadata.version("werkzeug")
+    def put(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``PUT`` request."""
+        return PbootResponse(self._client.put(*args, **kwargs))
 
-    return _werkzeug_version
+    def patch(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``PATCH`` request."""
+        return PbootResponse(self._client.patch(*args, **kwargs))
 
+    def delete(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``DELETE`` request."""
+        return PbootResponse(self._client.delete(*args, **kwargs))
 
-class PbootClient(Client):
-    """Works like a regular Werkzeug test client, with additional behavior for
-    Pboot. Can defer the cleanup of the request context until the end of a
-    ``with`` block. For general information about how to use this class refer to
-    :class:`werkzeug.test.Client`.
+    def head(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a ``HEAD`` request."""
+        return PbootResponse(self._client.head(*args, **kwargs))
 
-    .. versionchanged:: 0.12
-       `app.test_client()` includes preset default environment, which can be
-       set after instantiation of the `app.test_client()` object in
-       `client.environ_base`.
+    def options(self, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send an ``OPTIONS`` request."""
+        return PbootResponse(self._client.options(*args, **kwargs))
 
-    Basic usage is outlined in the :doc:`/testing` chapter.
-    """
-
-    application: Pboot
-
-    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
-        super().__init__(*args, **kwargs)
-        self.preserve_context = False
-        self._new_contexts: list[t.ContextManager[t.Any]] = []
-        self._context_stack = ExitStack()
-        self.environ_base = {
-            "REMOTE_ADDR": "127.0.0.1",
-            "HTTP_USER_AGENT": f"Werkzeug/{_get_werkzeug_version()}",
-        }
+    def request(self, method: str, *args: t.Any, **kwargs: t.Any) -> PbootResponse:
+        """Send a request with the given method."""
+        return PbootResponse(self._client.request(method, *args, **kwargs))
 
     @contextmanager
-    def session_transaction(
-        self, *args: t.Any, **kwargs: t.Any
-    ) -> t.Iterator[SessionMixin]:
-        """When used in combination with a ``with`` statement this opens a
-        session transaction.  This can be used to modify the session that
-        the test client uses.  Once the ``with`` block is left the session is
-        stored back.
+    def session_transaction(self, *args: t.Any, **kwargs: t.Any) -> t.Iterator[t.Any]:
+        """Open a session for testing.
 
-        ::
+        Any changes made to the session inside the context are sent with
+        the next request::
 
-            with client.session_transaction() as session:
-                session['value'] = 42
-
-        Internally this is implemented by going through a temporary test
-        request context and since session handling could depend on
-        request variables this function accepts the same arguments as
-        :meth:`~pboot.Pboot.test_request_context` which are directly
-        passed through.
+            with client.session_transaction() as sess:
+                sess["value"] = 42
         """
-        if self._cookies is None:
-            raise TypeError(
-                "Cookies are disabled. Create a client with 'use_cookies=True'."
-            )
-
-        app = self.application
-        ctx = app.test_request_context(*args, **kwargs)
-        self._add_cookies_to_wsgi(ctx.request.environ)
-
-        with ctx:
-            sess = app.session_interface.open_session(app, ctx.request)
-
-        if sess is None:
-            raise RuntimeError("Session backend did not open a session.")
-
-        yield sess
-        resp = app.response_class()
-
-        if app.session_interface.is_null_session(sess):
-            return
-
-        with ctx:
-            app.session_interface.save_session(app, sess, resp)
-
-        self._update_cookies_from_response(
-            urlsplit(ctx.request.host_url).hostname or "localhost",
-            ctx.request.path,
-            resp.headers.getlist("Set-Cookie"),
-        )
-
-    def _copy_environ(self, other: WSGIEnvironment) -> WSGIEnvironment:
-        out = {**self.environ_base, **other}
-
-        if self.preserve_context:
-            out["werkzeug.debug.preserve_context"] = self._new_contexts.append
-
-        return out
-
-    def _request_from_builder_args(
-        self, args: tuple[t.Any, ...], kwargs: dict[str, t.Any]
-    ) -> BaseRequest:
-        kwargs["environ_base"] = self._copy_environ(kwargs.get("environ_base", {}))
-        builder = EnvironBuilder(self.application, *args, **kwargs)
-
+        app = self.app
+        scope = app._build_scope(*args, **kwargs)
+        request = PbootRequest(scope)
+        ctx = AppContext(app, request)
+        ctx.push()
         try:
-            return builder.get_request()
+            session = ctx.session
+            yield session
+            # Save the session after the caller had a chance to change it.
+            cookie = app.session_interface.save_session(app, session)
+            if cookie:
+                name, _, value = cookie.partition("=")
+                self._client.cookies.set(name.strip(), value.split(";")[0].strip())
         finally:
-            builder.close()
-
-    def open(
-        self,
-        *args: t.Any,
-        buffered: bool = False,
-        follow_redirects: bool = False,
-        **kwargs: t.Any,
-    ) -> TestResponse:
-        if args and isinstance(
-            args[0], (werkzeug.test.EnvironBuilder, dict, BaseRequest)
-        ):
-            if isinstance(args[0], werkzeug.test.EnvironBuilder):
-                builder = copy(args[0])
-                builder.environ_base = self._copy_environ(builder.environ_base or {})  # type: ignore[arg-type]
-                request = builder.get_request()
-            elif isinstance(args[0], dict):
-                request = EnvironBuilder.from_environ(
-                    args[0], app=self.application, environ_base=self._copy_environ({})
-                ).get_request()
-            else:
-                # isinstance(args[0], BaseRequest)
-                request = copy(args[0])
-                request.environ = self._copy_environ(request.environ)
-        else:
-            # request is None
-            request = self._request_from_builder_args(args, kwargs)
-
-        # Pop any previously preserved contexts. This prevents contexts
-        # from being preserved across redirects or multiple requests
-        # within a single block.
-        self._context_stack.close()
-
-        response = super().open(
-            request,
-            buffered=buffered,
-            follow_redirects=follow_redirects,
-        )
-        response.json_module = self.application.json  # type: ignore[assignment]
-
-        # Re-push contexts that were preserved during the request.
-        for cm in self._new_contexts:
-            self._context_stack.enter_context(cm)
-
-        self._new_contexts.clear()
-        return response
+            ctx.pop()
 
     def __enter__(self) -> PbootClient:
-        if self.preserve_context:
-            raise RuntimeError("Cannot nest client invocations")
-        self.preserve_context = True
+        self._client.__enter__()
         return self
 
-    def __exit__(
-        self,
-        exc_type: type | None,
-        exc_value: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        self.preserve_context = False
-        self._context_stack.close()
+    def __exit__(self, *args: t.Any) -> t.Any:
+        return self._client.__exit__(*args)
 
 
-class PbootCliRunner(CliRunner):
-    """A :class:`~click.testing.CliRunner` for testing a Pboot app's
-    CLI commands. Typically created using
-    :meth:`~pboot.Pboot.test_cli_runner`. See :ref:`testing-cli`.
-    """
+class PbootCliRunner:
+    """A CLI runner for testing the command line interface."""
 
     def __init__(self, app: Pboot, **kwargs: t.Any) -> None:
         self.app = app
-        super().__init__(**kwargs)
+        self._runner = CliRunner(**kwargs)
 
-    def invoke(  # type: ignore
-        self, cli: t.Any = None, args: t.Any = None, **kwargs: t.Any
-    ) -> Result:
-        """Invokes a CLI command in an isolated environment. See
-        :meth:`CliRunner.invoke <click.testing.CliRunner.invoke>` for
-        full method documentation. See :ref:`testing-cli` for examples.
+    def invoke(self, cli: t.Any, args: t.Any = None, **kwargs: t.Any) -> t.Any:
+        """Invoke a CLI command."""
+        return self._runner.invoke(cli, args, **kwargs)
 
-        If the ``obj`` argument is not given, passes an instance of
-        :class:`~pboot.cli.ScriptInfo` that knows how to load the Pboot
-        app being tested.
+    def __getattr__(self, name: str) -> t.Any:
+        return getattr(self._runner, name)
 
-        :param cli: Command object to invoke. Default is the app's
-            :attr:`~pboot.app.Pboot.cli` group.
-        :param args: List of strings to invoke the command with.
 
-        :return: a :class:`~click.testing.Result` object.
-        """
-        if cli is None:
-            cli = self.app.cli
-
-        if "obj" not in kwargs:
-            kwargs["obj"] = ScriptInfo(create_app=lambda: self.app)
-
-        return super().invoke(cli, args, **kwargs)
+__all__ = ["PbootCliRunner", "PbootClient", "PbootResponse"]

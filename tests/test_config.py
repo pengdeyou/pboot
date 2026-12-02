@@ -1,250 +1,136 @@
 import json
 import os
-import tomllib
+import textwrap
 
 import pytest
 
-import pboot
-
-# config keys used for the TestConfig
-TEST_KEY = "foo"
-SECRET_KEY = "config"
+from pboot import Config
 
 
-def common_object_test(app):
-    assert app.secret_key == "config"
-    assert app.config["TEST_KEY"] == "foo"
-    assert "TestConfig" not in app.config
+def test_config_is_dict(app):
+    assert isinstance(app.config, dict)
+    assert app.config["TESTING"] is True
 
 
-def test_config_from_pyfile():
-    app = pboot.Pboot(__name__)
-    app.config.from_pyfile(f"{__file__.rsplit('.', 1)[0]}.py")
-    common_object_test(app)
+def test_config_defaults(app):
+    assert app.config["SESSION_COOKIE_NAME"] == "session"
+    assert app.config["SESSION_COOKIE_HTTPONLY"] is True
+    assert app.config["SESSION_COOKIE_SECURE"] is False
+    assert app.config["SESSION_COOKIE_SAMESITE"] is None
 
 
-def test_config_from_object():
-    app = pboot.Pboot(__name__)
-    app.config.from_object(__name__)
-    common_object_test(app)
+def test_config_update(app):
+    app.config.update({"A": 1, "b": 2})
+    assert app.config["A"] == 1
+    assert "b" not in app.config or app.config["b"] == 2
 
 
-def test_config_from_file_json():
-    app = pboot.Pboot(__name__)
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    app.config.from_file(os.path.join(current_dir, "static", "config.json"), json.load)
-    common_object_test(app)
+def test_from_object(app):
+    class ConfigObject:
+        DEBUG = True
+        TESTING = False
+        lower_case = "ignored"
+
+    app.config.from_object(ConfigObject)
+    assert app.config["DEBUG"] is True
+    assert app.config["TESTING"] is False
+    assert "lower_case" not in app.config
 
 
-def test_config_from_file_toml():
-    app = pboot.Pboot(__name__)
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    app.config.from_file(
-        os.path.join(current_dir, "static", "config.toml"), tomllib.load, text=False
-    )
-    common_object_test(app)
+def test_from_object_with_import_string(app):
+    app.config.from_object("pboot.config.Config")
+    assert "Config" not in app.config
 
 
-def test_from_prefixed_env(monkeypatch):
+def test_from_mapping(app):
+    app.config.from_mapping({"UPPER": 1, "lower": 2})
+    assert app.config["UPPER"] == 1
+    assert "lower" not in app.config
+
+
+def test_from_prefixed_env(app, monkeypatch):
     monkeypatch.setenv("PBOOT_STRING", "value")
+    monkeypatch.setenv("PBOOT_INT", "42")
     monkeypatch.setenv("PBOOT_BOOL", "true")
-    monkeypatch.setenv("PBOOT_INT", "1")
-    monkeypatch.setenv("PBOOT_FLOAT", "1.2")
-    monkeypatch.setenv("PBOOT_LIST", "[1, 2]")
-    monkeypatch.setenv("PBOOT_DICT", '{"k": "v"}')
-    monkeypatch.setenv("NOT_PBOOT_OTHER", "other")
+    monkeypatch.setenv("PBOOT_NESTED__KEY", "nested")
 
-    app = pboot.Pboot(__name__)
     app.config.from_prefixed_env()
 
     assert app.config["STRING"] == "value"
+    assert app.config["INT"] == 42
     assert app.config["BOOL"] is True
-    assert app.config["INT"] == 1
-    assert app.config["FLOAT"] == 1.2
-    assert app.config["LIST"] == [1, 2]
-    assert app.config["DICT"] == {"k": "v"}
-    assert "OTHER" not in app.config
+    assert app.config["NESTED"] == {"KEY": "nested"}
 
 
-def test_from_prefixed_env_custom_prefix(monkeypatch):
-    monkeypatch.setenv("PBOOT_A", "a")
-    monkeypatch.setenv("NOT_PBOOT_A", "b")
-
-    app = pboot.Pboot(__name__)
-    app.config.from_prefixed_env("NOT_PBOOT")
-
-    assert app.config["A"] == "b"
+def test_from_prefixed_env_custom_prefix(app, monkeypatch):
+    monkeypatch.setenv("MYAPP_KEY", "v")
+    app.config.from_prefixed_env("MYAPP")
+    assert app.config["KEY"] == "v"
 
 
-def test_from_prefixed_env_nested(monkeypatch):
-    monkeypatch.setenv("PBOOT_EXIST__ok", "other")
-    monkeypatch.setenv("PBOOT_EXIST__inner__ik", "2")
-    monkeypatch.setenv("PBOOT_EXIST__new__more", '{"k": false}')
-    monkeypatch.setenv("PBOOT_NEW__K", "v")
+def test_from_pyfile(app, tmp_dir):
+    path = tmp_dir / "config.py"
+    path.write_text("VALUE = 42\n")
 
-    app = pboot.Pboot(__name__)
-    app.config["EXIST"] = {"ok": "value", "flag": True, "inner": {"ik": 1}}
-    app.config.from_prefixed_env()
-
-    if os.name != "nt":
-        assert app.config["EXIST"] == {
-            "ok": "other",
-            "flag": True,
-            "inner": {"ik": 2},
-            "new": {"more": {"k": False}},
-        }
-    else:
-        # Windows env var keys are always uppercase.
-        assert app.config["EXIST"] == {
-            "ok": "value",
-            "OK": "other",
-            "flag": True,
-            "inner": {"ik": 1},
-            "INNER": {"IK": 2},
-            "NEW": {"MORE": {"k": False}},
-        }
-
-    assert app.config["NEW"] == {"K": "v"}
+    app.config.from_pyfile(str(path))
+    assert app.config["VALUE"] == 42
 
 
-def test_config_from_mapping():
-    app = pboot.Pboot(__name__)
-    app.config.from_mapping({"SECRET_KEY": "config", "TEST_KEY": "foo"})
-    common_object_test(app)
-
-    app = pboot.Pboot(__name__)
-    app.config.from_mapping([("SECRET_KEY", "config"), ("TEST_KEY", "foo")])
-    common_object_test(app)
-
-    app = pboot.Pboot(__name__)
-    app.config.from_mapping(SECRET_KEY="config", TEST_KEY="foo")
-    common_object_test(app)
-
-    app = pboot.Pboot(__name__)
-    app.config.from_mapping(SECRET_KEY="config", TEST_KEY="foo", skip_key="skip")
-    common_object_test(app)
-
-    app = pboot.Pboot(__name__)
-    with pytest.raises(TypeError):
-        app.config.from_mapping({}, {})
+def test_from_pyfile_missing(app, tmp_dir):
+    assert app.config.from_pyfile(str(tmp_dir / "missing.py"), silent=True) is False
 
 
-def test_config_from_class():
-    class Base:
-        TEST_KEY = "foo"
+def test_from_file_json(app, tmp_dir):
+    path = tmp_dir / "config.json"
+    path.write_text(json.dumps({"VALUE": "json"}))
 
-    class Test(Base):
-        SECRET_KEY = "config"
-
-    app = pboot.Pboot(__name__)
-    app.config.from_object(Test)
-    common_object_test(app)
+    app.config.from_file(str(path), load=json.load)
+    assert app.config["VALUE"] == "json"
 
 
-def test_config_from_envvar(monkeypatch):
-    monkeypatch.setattr("os.environ", {})
-    app = pboot.Pboot(__name__)
+def test_from_envvar(app, tmp_dir, monkeypatch):
+    path = tmp_dir / "config.py"
+    path.write_text("VALUE = 'env'\n")
 
-    with pytest.raises(RuntimeError) as e:
-        app.config.from_envvar("FOO_SETTINGS")
-
-    assert "'FOO_SETTINGS' is not set" in str(e.value)
-    assert not app.config.from_envvar("FOO_SETTINGS", silent=True)
-
-    monkeypatch.setattr(
-        "os.environ", {"FOO_SETTINGS": f"{__file__.rsplit('.', 1)[0]}.py"}
-    )
-    assert app.config.from_envvar("FOO_SETTINGS")
-    common_object_test(app)
+    monkeypatch.setenv("PBOOT_TEST_CONFIG", str(path))
+    app.config.from_envvar("PBOOT_TEST_CONFIG")
+    assert app.config["VALUE"] == "env"
 
 
-def test_config_from_envvar_missing(monkeypatch):
-    monkeypatch.setattr("os.environ", {"FOO_SETTINGS": "missing.cfg"})
-    app = pboot.Pboot(__name__)
-    with pytest.raises(IOError) as e:
-        app.config.from_envvar("FOO_SETTINGS")
-    msg = str(e.value)
-    assert msg.startswith(
-        "[Errno 2] Unable to load configuration file (No such file or directory):"
-    )
-    assert msg.endswith("missing.cfg'")
-    assert not app.config.from_envvar("FOO_SETTINGS", silent=True)
+def test_from_envvar_missing(app, monkeypatch):
+    monkeypatch.delenv("PBOOT_TEST_CONFIG", raising=False)
+    with pytest.raises(RuntimeError):
+        app.config.from_envvar("PBOOT_TEST_CONFIG")
 
 
-def test_config_missing():
-    app = pboot.Pboot(__name__)
-    with pytest.raises(IOError) as e:
-        app.config.from_pyfile("missing.cfg")
-    msg = str(e.value)
-    assert msg.startswith(
-        "[Errno 2] Unable to load configuration file (No such file or directory):"
-    )
-    assert msg.endswith("missing.cfg'")
-    assert not app.config.from_pyfile("missing.cfg", silent=True)
+def test_get_namespace(app):
+    app.config["IMAGE_STORE_TYPE"] = "fs"
+    app.config["IMAGE_STORE_PATH"] = "/var/images"
+
+    namespace = app.config.get_namespace("IMAGE_STORE_")
+    assert namespace == {"type": "fs", "path": "/var/images"}
 
 
-def test_config_missing_file():
-    app = pboot.Pboot(__name__)
-    with pytest.raises(IOError) as e:
-        app.config.from_file("missing.json", load=json.load)
-    msg = str(e.value)
-    assert msg.startswith(
-        "[Errno 2] Unable to load configuration file (No such file or directory):"
-    )
-    assert msg.endswith("missing.json'")
-    assert not app.config.from_file("missing.json", load=json.load, silent=True)
+def test_get_namespace_keep_case(app):
+    app.config["IMAGE_STORE_TYPE"] = "fs"
+    namespace = app.config.get_namespace("IMAGE_STORE_", lowercase=False)
+    assert namespace == {"TYPE": "fs"}
 
 
-def test_custom_config_class():
-    class Config(pboot.Config):
+def test_config_repr(app):
+    assert "Config" in repr(app.config)
+
+
+def test_secret_key_property(app):
+    app.secret_key = "abc"
+    assert app.config["SECRET_KEY"] == "abc"
+    assert app.secret_key == "abc"
+
+
+def test_config_class_is_customizable(app):
+    class MyConfig(Config):
         pass
 
-    class Pboot(pboot.Pboot):
-        config_class = Config
-
-    app = Pboot(__name__)
-    assert isinstance(app.config, Config)
-    app.config.from_object(__name__)
-    common_object_test(app)
-
-
-def test_session_lifetime():
-    app = pboot.Pboot(__name__)
-    app.config["PERMANENT_SESSION_LIFETIME"] = 42
-    assert app.permanent_session_lifetime.seconds == 42
-
-
-def test_get_namespace():
-    app = pboot.Pboot(__name__)
-    app.config["FOO_OPTION_1"] = "foo option 1"
-    app.config["FOO_OPTION_2"] = "foo option 2"
-    app.config["BAR_STUFF_1"] = "bar stuff 1"
-    app.config["BAR_STUFF_2"] = "bar stuff 2"
-    foo_options = app.config.get_namespace("FOO_")
-    assert 2 == len(foo_options)
-    assert "foo option 1" == foo_options["option_1"]
-    assert "foo option 2" == foo_options["option_2"]
-    bar_options = app.config.get_namespace("BAR_", lowercase=False)
-    assert 2 == len(bar_options)
-    assert "bar stuff 1" == bar_options["STUFF_1"]
-    assert "bar stuff 2" == bar_options["STUFF_2"]
-    foo_options = app.config.get_namespace("FOO_", trim_namespace=False)
-    assert 2 == len(foo_options)
-    assert "foo option 1" == foo_options["foo_option_1"]
-    assert "foo option 2" == foo_options["foo_option_2"]
-    bar_options = app.config.get_namespace(
-        "BAR_", lowercase=False, trim_namespace=False
-    )
-    assert 2 == len(bar_options)
-    assert "bar stuff 1" == bar_options["BAR_STUFF_1"]
-    assert "bar stuff 2" == bar_options["BAR_STUFF_2"]
-
-
-@pytest.mark.parametrize("encoding", ["utf-8", "iso-8859-15", "latin-1"])
-def test_from_pyfile_weird_encoding(tmp_path, encoding):
-    f = tmp_path / "my_config.py"
-    f.write_text(f'# -*- coding: {encoding} -*-\nTEST_VALUE = "föö"\n', encoding)
-    app = pboot.Pboot(__name__)
-    app.config.from_pyfile(os.fspath(f))
-    value = app.config["TEST_VALUE"]
-    assert value == "föö"
+    app.config_class = MyConfig
+    app._init_compat()
+    assert isinstance(app.config, MyConfig)

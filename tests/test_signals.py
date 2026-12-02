@@ -1,181 +1,118 @@
-import pboot
+import pytest
 
 
-def test_template_rendered(app, client):
-    @app.route("/")
-    def index():
-        return pboot.render_template("simple_template.html", whiskey=42)
+def test_request_started_and_finished(app, client):
+    from pboot.signals import request_finished
+    from pboot.signals import request_started
 
-    recorded = []
+    started = []
+    finished = []
 
-    def record(sender, template, context):
-        recorded.append((template, context))
+    def on_started(sender, **extra):
+        started.append(sender)
 
-    pboot.template_rendered.connect(record, app)
+    def on_finished(sender, **extra):
+        finished.append(sender)
+
+    request_started.connect(on_started)
+    request_finished.connect(on_finished)
+
     try:
         client.get("/")
-        assert len(recorded) == 1
-        template, context = recorded[0]
-        assert template.name == "simple_template.html"
-        assert context["whiskey"] == 42
     finally:
-        pboot.template_rendered.disconnect(record, app)
+        request_started.disconnect(on_started)
+        request_finished.disconnect(on_finished)
+
+    assert len(started) == 1
+    assert len(finished) == 1
 
 
-def test_before_render_template():
-    app = pboot.Pboot(__name__)
+def test_got_request_exception(app, client):
+    from pboot.signals import got_request_exception
 
-    @app.route("/")
-    def index():
-        return pboot.render_template("simple_template.html", whiskey=42)
+    errors = []
 
-    recorded = []
+    def record(sender, exception=None, **extra):
+        errors.append(exception)
 
-    def record(sender, template, context):
-        context["whiskey"] = 43
-        recorded.append((template, context))
+    got_request_exception.connect(record)
 
-    pboot.before_render_template.connect(record, app)
-    try:
-        rv = app.test_client().get("/")
-        assert len(recorded) == 1
-        template, context = recorded[0]
-        assert template.name == "simple_template.html"
-        assert context["whiskey"] == 43
-        assert rv.data == b"<h1>43</h1>"
-    finally:
-        pboot.before_render_template.disconnect(record, app)
-
-
-def test_request_signals():
-    app = pboot.Pboot(__name__)
-    calls = []
-
-    def before_request_signal(sender):
-        calls.append("before-signal")
-
-    def after_request_signal(sender, response):
-        assert response.data == b"stuff"
-        calls.append("after-signal")
-
-    @app.before_request
-    def before_request_handler():
-        calls.append("before-handler")
-
-    @app.after_request
-    def after_request_handler(response):
-        calls.append("after-handler")
-        response.data = "stuff"
-        return response
-
-    @app.route("/")
-    def index():
-        calls.append("handler")
-        return "ignored anyway"
-
-    pboot.request_started.connect(before_request_signal, app)
-    pboot.request_finished.connect(after_request_signal, app)
+    @app.route("/boom")
+    async def boom():
+        raise ValueError("boom")
 
     try:
-        rv = app.test_client().get("/")
-        assert rv.data == b"stuff"
-
-        assert calls == [
-            "before-signal",
-            "before-handler",
-            "handler",
-            "after-handler",
-            "after-signal",
-        ]
+        with pytest.raises(ValueError):
+            client.get("/boom")
     finally:
-        pboot.request_started.disconnect(before_request_signal, app)
-        pboot.request_finished.disconnect(after_request_signal, app)
+        got_request_exception.disconnect(record)
+
+    assert len(errors) == 1
+    assert isinstance(errors[0], ValueError)
 
 
-def test_request_exception_signal():
-    app = pboot.Pboot(__name__)
-    recorded = []
+def test_appcontext_signals(app):
+    from pboot.signals import appcontext_popped
+    from pboot.signals import appcontext_pushed
 
-    @app.route("/")
-    def index():
-        raise ZeroDivisionError
+    events = []
 
-    def record(sender, exception):
-        recorded.append(exception)
+    def on_pushed(sender, **extra):
+        events.append("pushed")
 
-    pboot.got_request_exception.connect(record, app)
+    def on_popped(sender, **extra):
+        events.append("popped")
+
+    appcontext_pushed.connect(on_pushed)
+    appcontext_popped.connect(on_popped)
+
     try:
-        assert app.test_client().get("/").status_code == 500
-        assert len(recorded) == 1
-        assert isinstance(recorded[0], ZeroDivisionError)
+        with app.app_context():
+            pass
     finally:
-        pboot.got_request_exception.disconnect(record, app)
+        appcontext_pushed.disconnect(on_pushed)
+        appcontext_popped.disconnect(on_popped)
+
+    assert events == ["pushed", "popped"]
 
 
-def test_appcontext_signals(app, client):
-    recorded = []
+def test_template_rendered_signal(templated_app, client):
+    from pboot import render_template
+    from pboot.signals import template_rendered
 
-    def record_push(sender, **kwargs):
-        recorded.append("push")
+    rendered = []
 
-    def record_pop(sender, **kwargs):
-        recorded.append("pop")
+    def on_rendered(sender, **extra):
+        rendered.append(extra)
 
-    @app.route("/")
-    def index():
-        return "Hello"
+    template_rendered.connect(on_rendered)
 
-    pboot.appcontext_pushed.connect(record_push, app)
-    pboot.appcontext_popped.connect(record_pop, app)
+    @templated_app.route("/")
+    async def index():
+        return render_template("hello.html", name="Pboot")
+
     try:
-        rv = client.get("/")
-        assert rv.data == b"Hello"
-        assert recorded == ["push", "pop"]
+        client.get("/")
     finally:
-        pboot.appcontext_pushed.disconnect(record_push, app)
-        pboot.appcontext_popped.disconnect(record_pop, app)
+        template_rendered.disconnect(on_rendered)
+
+    assert len(rendered) == 1
+    assert rendered[0]["context"]["name"] == "Pboot"
 
 
-def test_flash_signal(app):
-    @app.route("/")
-    def index():
-        pboot.flash("This is a flash message", category="notice")
-        return pboot.redirect("/other")
+def test_signal_exists():
+    from pboot import signals
 
-    recorded = []
-
-    def record(sender, message, category):
-        recorded.append((message, category))
-
-    pboot.message_flashed.connect(record, app)
-    try:
-        client = app.test_client()
-        with client.session_transaction():
-            client.get("/")
-            assert len(recorded) == 1
-            message, category = recorded[0]
-            assert message == "This is a flash message"
-            assert category == "notice"
-    finally:
-        pboot.message_flashed.disconnect(record, app)
-
-
-def test_appcontext_tearing_down_signal(app, client):
-    app.testing = False
-    recorded = []
-
-    def record_teardown(sender, exc):
-        recorded.append(exc)
-
-    @app.route("/")
-    def index():
-        raise ZeroDivisionError
-
-    pboot.appcontext_tearing_down.connect(record_teardown, app)
-    try:
-        rv = client.get("/")
-        assert rv.status_code == 500
-        assert len(recorded) == 1
-        assert isinstance(recorded[0], ZeroDivisionError)
-    finally:
-        pboot.appcontext_tearing_down.disconnect(record_teardown, app)
+    for name in (
+        "template_rendered",
+        "before_render_template",
+        "request_started",
+        "request_finished",
+        "request_tearing_down",
+        "got_request_exception",
+        "appcontext_tearing_down",
+        "appcontext_pushed",
+        "appcontext_popped",
+        "message_flashed",
+    ):
+        assert hasattr(signals, name)

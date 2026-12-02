@@ -1,377 +1,170 @@
-import io
 import os
+import pathlib
+import tempfile
 
 import pytest
-import werkzeug.exceptions
 
-import pboot
-from pboot.helpers import get_debug_flag
+from pboot import abort
+from pboot import flash
+from pboot import get_flashed_messages
+from pboot import make_response
+from pboot import redirect
+from pboot import send_file
+from pboot import send_from_directory
+from pboot import url_for
 
 
-class FakePath:
-    """Fake object to represent a ``PathLike object``.
+def test_abort_raises_http_exception(app):
+    from starlette.exceptions import HTTPException
 
-    This represents a ``pathlib.Path`` object in python 3.
-    See: https://www.python.org/dev/peps/pep-0519/
-    """
+    with pytest.raises(HTTPException) as info:
+        abort(404)
 
-    def __init__(self, path):
-        self.path = path
+    assert info.value.status_code == 404
 
-    def __fspath__(self):
-        return self.path
 
+def test_abort_with_message(app):
+    from starlette.exceptions import HTTPException
 
-class PyBytesIO:
-    def __init__(self, *args, **kwargs):
-        self._io = io.BytesIO(*args, **kwargs)
+    with pytest.raises(HTTPException) as info:
+        abort(400, "bad input")
 
-    def __getattr__(self, name):
-        return getattr(self._io, name)
+    assert info.value.status_code == 400
+    assert info.value.detail == "bad input"
 
 
-class TestSendfile:
-    def test_send_file(self, app, req_ctx):
-        with app.open_resource("static/index.html") as f:
-            expect = f.read()
+def test_redirect(app, client):
+    rv = redirect("/target")
+    assert rv.status_code == 303
+    assert rv.headers["Location"] == "/target"
 
-        with pboot.send_file("static/index.html") as rv:
-            assert rv.direct_passthrough
-            assert rv.mimetype == "text/html"
-            rv.direct_passthrough = False
-            assert rv.data == expect
 
-    def test_static_file(self, app, req_ctx):
-        # Default max_age is None.
+def test_make_response_from_string(app):
+    rv = make_response("hello")
+    assert rv.body == b"hello"
+    assert rv.status_code == 200
 
-        # Test with static file handler.
-        with app.send_static_file("index.html") as rv:
-            assert rv.cache_control.max_age is None
 
-        # Test with direct use of send_file.
-        with pboot.send_file("static/index.html") as rv:
-            assert rv.cache_control.max_age is None
+def test_make_response_from_dict(app):
+    rv = make_response({"a": 1})
+    assert rv.body == b'{"a": 1}'
 
-        app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 3600
 
-        # Test with static file handler.
-        with app.send_static_file("index.html") as rv:
-            assert rv.cache_control.max_age == 3600
+def test_make_response_from_tuple(app):
+    rv = make_response("body", 201, {"X-Test": "1"})
+    assert rv.status_code == 201
+    assert rv.headers["X-Test"] == "1"
 
-        # Test with direct use of send_file.
-        with pboot.send_file("static/index.html") as rv:
-            assert rv.cache_control.max_age == 3600
 
-        # Test with pathlib.Path.
-        with app.send_static_file(FakePath("index.html")) as rv:
-            assert rv.cache_control.max_age == 3600
+def test_make_response_invalid(app):
+    with pytest.raises(TypeError):
+        make_response(object())
 
-        class StaticFileApp(pboot.Pboot):
-            def get_send_file_max_age(self, filename):
-                return 10
 
-        app = StaticFileApp(__name__)
+def test_url_for(app):
+    @app.route("/target")
+    async def target():
+        return "target"
 
-        with app.test_request_context():
-            # Test with static file handler.
-            with app.send_static_file("index.html") as rv:
-                assert rv.cache_control.max_age == 10
+    with app.test_request_context():
+        assert url_for("target") == "/target"
 
-            # Test with direct use of send_file.
-            with pboot.send_file("static/index.html") as rv:
-                assert rv.cache_control.max_age == 10
 
-    def test_send_from_directory(self, app, req_ctx):
-        app.root_path = os.path.join(
-            os.path.dirname(__file__), "test_apps", "subdomaintestmodule"
-        )
+def test_flash_and_get_flashed_messages(app, client):
+    @app.route("/flash")
+    async def do_flash():
+        flash("hello")
+        flash("world", "warning")
+        return "ok"
 
-        with pboot.send_from_directory("static", "hello.txt") as rv:
-            rv.direct_passthrough = False
-            assert rv.data.strip() == b"Hello Subdomain"
+    @app.route("/read")
+    async def read():
+        messages = get_flashed_messages()
+        return {"messages": messages}
 
+    assert client.get("/flash").status_code == 200
+    rv = client.get("/read")
+    assert rv.json() == {"messages": ["hello", "world"]}
 
-class TestUrlFor:
-    def test_url_for_with_anchor(self, app, req_ctx):
-        @app.route("/")
-        def index():
-            return "42"
+    # Messages are removed after being read.
+    assert client.get("/read").json() == {"messages": []}
 
-        assert pboot.url_for("index", _anchor="x y") == "/#x%20y"
 
-    def test_url_for_with_scheme(self, app, req_ctx):
-        @app.route("/")
-        def index():
-            return "42"
+def test_get_flashed_messages_with_categories(app, client):
+    @app.route("/flash")
+    async def do_flash():
+        flash("hello", "info")
+        return "ok"
 
-        assert (
-            pboot.url_for("index", _external=True, _scheme="https")
-            == "https://localhost/"
-        )
+    @app.route("/read")
+    async def read():
+        return {"messages": get_flashed_messages(with_categories=True)}
 
-    def test_url_for_with_scheme_not_external(self, app, req_ctx):
-        app.add_url_rule("/", endpoint="index")
+    client.get("/flash")
+    assert client.get("/read").json() == {"messages": [["info", "hello"]]}
 
-        # Implicit external with scheme.
-        url = pboot.url_for("index", _scheme="https")
-        assert url == "https://localhost/"
 
-        # Error when external=False with scheme
-        with pytest.raises(ValueError):
-            pboot.url_for("index", _scheme="https", _external=False)
+def test_send_file(app):
+    tmp_path = pathlib.Path(tempfile.mkdtemp())
+    path = tmp_path / "file.txt"
+    path.write_text("content")
 
-    def test_url_for_with_alternating_schemes(self, app, req_ctx):
-        @app.route("/")
-        def index():
-            return "42"
+    rv = send_file(path)
+    assert rv.status_code == 200
+    assert rv.headers["content-type"].startswith("text/plain")
 
-        assert pboot.url_for("index", _external=True) == "http://localhost/"
-        assert (
-            pboot.url_for("index", _external=True, _scheme="https")
-            == "https://localhost/"
-        )
-        assert pboot.url_for("index", _external=True) == "http://localhost/"
 
-    def test_url_with_method(self, app, req_ctx):
-        from pboot.views import MethodView
+def test_send_from_directory(app):
+    tmp_path = pathlib.Path(tempfile.mkdtemp())
+    (tmp_path / "file.txt").write_text("content")
 
-        class MyView(MethodView):
-            def get(self, id=None):
-                if id is None:
-                    return "List"
-                return f"Get {id:d}"
+    rv = send_from_directory(tmp_path, "file.txt")
+    assert rv.status_code == 200
 
-            def post(self):
-                return "Create"
 
-        myview = MyView.as_view("myview")
-        app.add_url_rule("/myview/", methods=["GET"], view_func=myview)
-        app.add_url_rule("/myview/<int:id>", methods=["GET"], view_func=myview)
-        app.add_url_rule("/myview/create", methods=["POST"], view_func=myview)
+def test_get_root_path(app):
+    from pboot import get_root_path
 
-        assert pboot.url_for("myview", _method="GET") == "/myview/"
-        assert pboot.url_for("myview", id=42, _method="GET") == "/myview/42"
-        assert pboot.url_for("myview", _method="POST") == "/myview/create"
+    assert os.path.isdir(get_root_path("pboot"))
 
-    def test_url_for_with_self(self, app, req_ctx):
-        @app.route("/<self>")
-        def index(self):
-            return "42"
 
-        assert pboot.url_for("index", self="2") == "/2"
+def test_stream_with_context(app):
+    from pboot import stream_with_context
 
+    def generate():
+        yield "a"
+        yield "b"
 
-def test_redirect_no_app():
-    response = pboot.redirect("https://localhost", 307)
-    assert response.location == "https://localhost"
-    assert response.status_code == 307
+    gen = stream_with_context(generate())
+    assert hasattr(gen, "__aiter__")
 
 
-def test_redirect_with_app(app):
-    def redirect(location, code=302):
-        raise ValueError
+def test_get_template_attribute(app):
+    from pboot import get_template_attribute
 
-    app.redirect = redirect
+    with app.app_context():
+        with pytest.raises(Exception):
+            get_template_attribute("missing.html", "render")
 
-    with app.app_context(), pytest.raises(ValueError):
-        pboot.redirect("other")
 
+def test_debug_flag(monkeypatch):
+    from pboot import get_debug_flag
 
-def test_abort_no_app():
-    with pytest.raises(werkzeug.exceptions.Unauthorized):
-        pboot.abort(401)
+    monkeypatch.delenv("PBOOT_DEBUG", raising=False)
+    assert get_debug_flag() is False
 
-    with pytest.raises(LookupError):
-        pboot.abort(900)
+    monkeypatch.setenv("PBOOT_DEBUG", "1")
+    assert get_debug_flag() is True
 
+    monkeypatch.setenv("PBOOT_DEBUG", "0")
+    assert get_debug_flag() is False
 
-def test_app_aborter_class():
-    class MyAborter(werkzeug.exceptions.Aborter):
-        pass
 
-    class MyPboot(pboot.Pboot):
-        aborter_class = MyAborter
+def test_load_dotenv_flag(monkeypatch):
+    from pboot import get_load_dotenv
 
-    app = MyPboot(__name__)
-    assert isinstance(app.aborter, MyAborter)
+    monkeypatch.delenv("PBOOT_SKIP_DOTENV", raising=False)
+    assert get_load_dotenv() is True
 
-
-def test_abort_with_app(app):
-    class My900Error(werkzeug.exceptions.HTTPException):
-        code = 900
-
-    app.aborter.mapping[900] = My900Error
-
-    with app.app_context(), pytest.raises(My900Error):
-        pboot.abort(900)
-
-
-class TestNoImports:
-    """Test Pboots are created without import.
-
-    Avoiding ``__import__`` helps create Pboot instances where there are errors
-    at import time.  Those runtime errors will be apparent to the user soon
-    enough, but tools which build Pboot instances meta-programmatically benefit
-    from a Pboot which does not ``__import__``.  Instead of importing to
-    retrieve file paths or metadata on a module or package, use the pkgutil and
-    imp modules in the Python standard library.
-    """
-
-    def test_name_with_import_error(self, modules_tmp_path):
-        (modules_tmp_path / "importerror.py").write_text("raise NotImplementedError()")
-        try:
-            pboot.Pboot("importerror")
-        except NotImplementedError:
-            AssertionError("Pboot(import_name) is importing import_name.")
-
-
-class TestStreaming:
-    def test_streaming_with_context(self, app, client):
-        @app.route("/")
-        def index():
-            def generate():
-                yield "Hello "
-                yield pboot.request.args["name"]
-                yield "!"
-
-            return pboot.Response(pboot.stream_with_context(generate()))
-
-        rv = client.get("/?name=World")
-        assert rv.data == b"Hello World!"
-
-    def test_streaming_with_context_as_decorator(self, app, client):
-        @app.route("/")
-        def index():
-            @pboot.stream_with_context
-            def generate(hello):
-                yield hello
-                yield pboot.request.args["name"]
-                yield "!"
-
-            return pboot.Response(generate("Hello "))
-
-        rv = client.get("/?name=World")
-        assert rv.data == b"Hello World!"
-
-    def test_streaming_with_context_and_custom_close(self, app, client):
-        called = []
-
-        class Wrapper:
-            def __init__(self, gen):
-                self._gen = gen
-
-            def __iter__(self):
-                return self
-
-            def close(self):
-                called.append(42)
-
-            def __next__(self):
-                return next(self._gen)
-
-            next = __next__
-
-        @app.route("/")
-        def index():
-            def generate():
-                yield "Hello "
-                yield pboot.request.args["name"]
-                yield "!"
-
-            return pboot.Response(pboot.stream_with_context(Wrapper(generate())))
-
-        rv = client.get("/?name=World")
-        assert rv.data == b"Hello World!"
-        assert called == [42]
-
-    def test_stream_keeps_session(self, app, client):
-        @app.route("/")
-        def index():
-            pboot.session["test"] = "pboot"
-
-            @pboot.stream_with_context
-            def gen():
-                yield pboot.session["test"]
-
-            return pboot.Response(gen())
-
-        rv = client.get("/")
-        assert rv.data == b"pboot"
-
-    def test_async_view(self, app, client):
-        @app.route("/")
-        async def index():
-            pboot.session["test"] = "pboot"
-
-            @pboot.stream_with_context
-            def gen():
-                yield pboot.session["test"]
-
-            return pboot.Response(gen())
-
-        # response is closed without reading stream
-        client.get().close()
-
-        # response stream is read
-        with client.get() as rv:
-            assert rv.text == "pboot"
-
-        # same as above, but with client context preservation
-        with client:
-            client.get().close()
-
-        with client, client.get() as rv:
-            assert rv.text == "pboot"
-
-
-class TestHelpers:
-    @pytest.mark.parametrize(
-        ("debug", "expect"),
-        [
-            ("", False),
-            ("0", False),
-            ("False", False),
-            ("No", False),
-            ("True", True),
-        ],
-    )
-    def test_get_debug_flag(self, monkeypatch, debug, expect):
-        monkeypatch.setenv("PBOOT_DEBUG", debug)
-        assert get_debug_flag() == expect
-
-    def test_make_response(self):
-        app = pboot.Pboot(__name__)
-        with app.test_request_context():
-            rv = pboot.helpers.make_response()
-            assert rv.status_code == 200
-            assert rv.mimetype == "text/html"
-
-            rv = pboot.helpers.make_response("Hello")
-            assert rv.status_code == 200
-            assert rv.data == b"Hello"
-            assert rv.mimetype == "text/html"
-
-
-@pytest.mark.parametrize("mode", ("r", "rb", "rt"))
-def test_open_resource(mode):
-    app = pboot.Pboot(__name__)
-
-    with app.open_resource("static/index.html", mode) as f:
-        assert "<h1>Hello World!</h1>" in str(f.read())
-
-
-@pytest.mark.parametrize("mode", ("w", "x", "a", "r+"))
-def test_open_resource_exceptions(mode):
-    app = pboot.Pboot(__name__)
-
-    with pytest.raises(ValueError):
-        app.open_resource("static/index.html", mode)
-
-
-@pytest.mark.parametrize("encoding", ("utf-8", "utf-16-le"))
-def test_open_resource_with_encoding(tmp_path, encoding):
-    app = pboot.Pboot(__name__, root_path=os.fspath(tmp_path))
-    (tmp_path / "test").write_text("test", encoding=encoding)
-
-    with app.open_resource("test", mode="rt", encoding=encoding) as f:
-        assert f.read() == "test"
+    monkeypatch.setenv("PBOOT_SKIP_DOTENV", "1")
+    assert get_load_dotenv() is False

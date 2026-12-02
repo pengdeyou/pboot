@@ -1,3 +1,9 @@
+"""Signals.
+
+Pboot provides signals to let extensions and applications be notified when
+specific events happen.
+"""
+
 from __future__ import annotations
 
 from blinker import Namespace
@@ -15,3 +21,16 @@ appcontext_tearing_down = _signals.signal("appcontext-tearing-down")
 appcontext_pushed = _signals.signal("appcontext-pushed")
 appcontext_popped = _signals.signal("appcontext-popped")
 message_flashed = _signals.signal("message-flashed")
+
+__all__ = [
+    "appcontext_popped",
+    "appcontext_pushed",
+    "appcontext_tearing_down",
+    "before_render_template",
+    "got_request_exception",
+    "message_flashed",
+    "request_finished",
+    "request_started",
+    "request_tearing_down",
+    "template_rendered",
+]

@@ -1,33 +1,18 @@
+"""Context-local proxies: ``current_app``, ``g``, ``request`` and ``session``."""
+
 from __future__ import annotations
 
 import typing as t
-from contextvars import ContextVar
 
-from werkzeug.local import LocalProxy
+from ._local import LocalProxy
+from .ctx import _cv_app
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
-    from .ctx import _AppCtxGlobals
     from .ctx import AppContext
+    from .ctx import _AppCtxGlobals
     from .sessions import SessionMixin
     from .wrappers import Request
-
-    T = t.TypeVar("T", covariant=True)
-
-    class ProxyMixin(t.Protocol[T]):
-        def _get_current_object(self) -> T: ...
-
-    # These subclasses inform type checkers that the proxy objects look like the
-    # proxied type along with the _get_current_object method.
-    class PbootProxy(ProxyMixin[Pboot], Pboot): ...
-
-    class AppContextProxy(ProxyMixin[AppContext], AppContext): ...
-
-    class _AppCtxGlobalsProxy(ProxyMixin[_AppCtxGlobals], _AppCtxGlobals): ...
-
-    class RequestProxy(ProxyMixin[Request], Request): ...
-
-    class SessionMixinProxy(ProxyMixin[SessionMixin], SessionMixin): ...
 
 
 _no_app_msg = """\
@@ -35,43 +20,66 @@ Working outside of application context.
 
 Attempted to use functionality that expected a current application to be set. To
 solve this, set up an app context using 'with app.app_context()'. See the
-documentation on app context for more information.\
+documentation on app context for more information.
 """
-_cv_app: ContextVar[AppContext] = ContextVar("pboot.app_ctx")
-app_ctx: AppContextProxy = LocalProxy(  # type: ignore[assignment]
-    _cv_app, unbound_message=_no_app_msg
-)
-current_app: PbootProxy = LocalProxy(  # type: ignore[assignment]
-    _cv_app, "app", unbound_message=_no_app_msg
-)
-g: _AppCtxGlobalsProxy = LocalProxy(  # type: ignore[assignment]
-    _cv_app, "g", unbound_message=_no_app_msg
-)
 
 _no_req_msg = """\
 Working outside of request context.
 
 Attempted to use functionality that expected an active HTTP request. See the
-documentation on request context for more information.\
+documentation on request context for more information.
 """
-request: RequestProxy = LocalProxy(  # type: ignore[assignment]
-    _cv_app, "request", unbound_message=_no_req_msg
-)
-session: SessionMixinProxy = LocalProxy(  # type: ignore[assignment]
-    _cv_app, "session", unbound_message=_no_req_msg
-)
 
 
-def __getattr__(name: str) -> t.Any:
-    import warnings
+def _current_ctx() -> AppContext:
+    ctx = _cv_app.get(None)
+    if ctx is None:
+        raise RuntimeError(_no_app_msg)
+    return ctx
 
-    if name == "request_ctx":
-        warnings.warn(
-            "'request_ctx' has merged with 'app_ctx', and will be removed"
-            " in Pboot 4.0. Use 'app_ctx' instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return app_ctx
 
-    raise AttributeError(name)
+class _AppContextProxy(LocalProxy):
+    def _get_current_object(self) -> AppContext:
+        return _current_ctx()
+
+
+class _CurrentAppProxy(LocalProxy):
+    def _get_current_object(self) -> Pboot:
+        return _current_ctx().app
+
+
+class _GlobalsProxy(LocalProxy):
+    def _get_current_object(self) -> _AppCtxGlobals:
+        return _current_ctx().g
+
+
+class _RequestProxy(LocalProxy):
+    def _get_current_object(self) -> Request:
+        ctx = _cv_app.get(None)
+        if ctx is None or ctx.request is None:
+            raise RuntimeError(_no_req_msg)
+        return ctx.request
+
+
+class _SessionProxy(LocalProxy):
+    def _get_current_object(self) -> SessionMixin:
+        ctx = _cv_app.get(None)
+        if ctx is None or ctx.request is None:
+            raise RuntimeError(_no_req_msg)
+        return ctx.session
+
+
+#: The current application context.
+app_ctx: AppContext = _AppContextProxy(lambda: _current_ctx(), _no_app_msg)  # type: ignore[assignment]
+
+#: The current application.
+current_app: Pboot = _CurrentAppProxy(lambda: _current_ctx().app, _no_app_msg)  # type: ignore[assignment]
+
+#: Namespace for data stored during the current application context.
+g: _AppCtxGlobals = _GlobalsProxy(lambda: _current_ctx().g, _no_app_msg)  # type: ignore[assignment]
+
+#: The current request.
+request: Request = _RequestProxy(lambda: _current_ctx().request, _no_req_msg)  # type: ignore[assignment]
+
+#: The current session.
+session: SessionMixin = _SessionProxy(lambda: _current_ctx().session, _no_req_msg)  # type: ignore[assignment]

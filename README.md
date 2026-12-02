@@ -4,7 +4,8 @@
 
 # Pboot
 
-**Pboot** 是一个轻量级的 [WSGI] Web 应用框架，目标是让项目启动足够快，同时又能平滑扩展到复杂应用。
+**Pboot** 是一个基于 [FastAPI] / [Starlette] / [Pydantic] 的现代 ASGI Web 应用框架，
+在保留 Flask 风格易用 API 的同时，获得异步运行时、类型驱动校验与自动 OpenAPI 文档。
 
 ```python
 from pboot import Pboot
@@ -12,57 +13,60 @@ from pboot import Pboot
 app = Pboot(__name__)
 
 
-@app.route("/")
-def hello():
+@app.get("/")
+async def hello():
     return "Hello, Pboot!"
 ```
 
 ```console
 $ pboot run
-  * Running on http://127.0.0.1:5000/ (Press CTRL+C to quit)
+  * Running on http://127.0.0.1:8000/ (Press CTRL+C to quit)
 ```
 
 ## 特性
 
-- **轻量**：核心只依赖 [Werkzeug]、[Jinja]、[Click]、[ItsDangerous]、[MarkupSafe] 与 [Blinker]
-- **灵活**：Pboot 只提供建议，不强制依赖或项目结构，开发者可以自由选择工具链
-- **可扩展**：通过统一的扩展接口，ORM、缓存、CSRF、HTTP 安全头等能力按需接入
+- **异步原生**：基于 ASGI，`async def` 视图函数，配套 `uvicorn` 运行
+- **类型驱动**：请求参数与响应体由 Pydantic 校验，自动生成 OpenAPI / Swagger
+- **依赖注入**：`Depends()` / `Security()` 组合式依赖
+- **Flask 风格兼容**：应用上下文、请求上下文、`g`、`session`、蓝图、模板、信号、CLI、测试客户端
 - **完备**：内置路由、模板、会话、蓝图、信号、测试客户端与 CLI
 
 ## 安装
 
 ```console
-$ pip install pboot
+$ pip install -U pboot
 ```
 
-## 生态
+开发安装（含 uvicorn、httpx）：
 
-| 扩展 | 说明 |
-| --- | --- |
-| [pboot-pbatis](https://gitee.com/pboot-org/pboot-pbatis) | 基于 [pbatis](https://gitee.com/pboot-org/pbatis) ORM 的数据库支持 |
-| [pboot-wtf](https://gitee.com/pboot-org/pboot-wtf) | 表单渲染、校验、CSRF 防护与文件上传 |
-| [pboot-caching](https://gitee.com/pboot-org/pboot-caching) | 多后端缓存支持 |
-| [pboot-talisman](https://gitee.com/pboot-org/pboot-talisman) | HTTP 安全响应头 |
-| [pboot-mongoengine](https://gitee.com/pboot-org/pboot-mongoengine) | MongoEngine 集成 |
+```console
+$ pip install -U "pboot[standard]"
+```
 
 ## 核心概念
 
 ### 应用与路由
 
+FastAPI 风格（类型驱动 + 自动文档）：
+
 ```python
 from pboot import Pboot
+from pboot.params import Query
 
 app = Pboot(__name__)
 
 
+@app.get("/users/{user_id}")
+async def show_user(user_id: int, q: str | None = Query(None)):
+    return {"user_id": user_id, "q": q}
+```
+
+Flask 风格（路径参数直接作为函数参数）：
+
+```python
 @app.route("/users/<int:user_id>")
-def show_user(user_id):
+async def show_user(user_id: int):
     return f"User {user_id}"
-
-
-@app.post("/users")
-def create_user():
-    return "created", 201
 ```
 
 ### 蓝图
@@ -70,12 +74,17 @@ def create_user():
 ```python
 from pboot import Blueprint
 
-bp = Blueprint("api", __name__)
+bp = Blueprint("api", __name__, url_prefix="/api")
 
 
-@bp.route("/ping")
-def ping():
-    return "pong"
+@bp.get("/ping")
+async def ping():
+    return {"msg": "pong"}
+
+
+@bp.route("/hello/<name>")
+async def hello(name):
+    return f"Hello {name}"
 ```
 
 ### 模板
@@ -84,19 +93,12 @@ def ping():
 from pboot import render_template
 
 
-@app.route("/hello/<name>")
-def hello(name):
+@app.get("/hello/{name}")
+async def hello(name: str):
     return render_template("hello.html", name=name)
 ```
 
 ### 配置
-
-配置来自多种来源，按优先级从高到低依次为：
-
-1. 直接传给 `Pboot(...)` 的构造参数
-2. 环境变量
-3. 配置文件
-4. 默认值
 
 ```python
 app.config["SECRET_KEY"] = "your-secret"
@@ -113,22 +115,22 @@ $ pboot shell
 
 ## 测试
 
-Pboot 提供测试客户端与独立的测试运行器：
-
 ```python
 from pboot import Pboot
 
 app = Pboot(__name__)
 
 
-@app.route("/")
-def index():
+@app.get("/")
+async def index():
     return "ok"
 
 
 def test_index():
     client = app.test_client()
-    assert client.get("/").data == b"ok"
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert resp.data == b"ok"
 ```
 
 ## 环境变量
@@ -149,12 +151,8 @@ def test_index():
 
 ## 许可证
 
-BSD-3-Clause，详见 [LICENSE.txt](LICENSE.txt)。
+BSD-3-Clause，详见 [LICENSE.txt](LICENSE.txt)。核心框架代码派生自 FastAPI（MIT）。
 
-[WSGI]: https://wsgi.readthedocs.io/
-[Werkzeug]: https://werkzeug.palletsprojects.com/
-[Jinja]: https://jinja.palletsprojects.com/
-[Click]: https://click.palletsprojects.com/
-[ItsDangerous]: https://itsdangerous.palletsprojects.com/
-[MarkupSafe]: https://markupsafe.palletsprojects.com/
-[Blinker]: https://blinker.readthedocs.io/
+[FastAPI]: https://fastapi.tiangolo.com/
+[Starlette]: https://www.starlette.io/
+[Pydantic]: https://docs.pydantic.dev/

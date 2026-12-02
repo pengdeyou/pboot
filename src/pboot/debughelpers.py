@@ -1,16 +1,15 @@
+"""Helpers that provide better error messages in debug mode."""
+
 from __future__ import annotations
 
 import typing as t
 
 from jinja2.loaders import BaseLoader
-from werkzeug.routing import RequestRedirect
 
-from .blueprints import Blueprint
 from .globals import _cv_app
-from .sansio.app import App
 
-if t.TYPE_CHECKING:
-    from .sansio.scaffold import Scaffold
+if t.TYPE_CHECKING:  # pragma: no cover
+    from .app import Pboot
     from .wrappers import Request
 
 
@@ -21,26 +20,21 @@ class UnexpectedUnicodeError(AssertionError, UnicodeError):
 
 
 class DebugFilesKeyError(KeyError, AssertionError):
-    """Raised from request.files during debugging.  The idea is that it can
-    provide a better error message than just a generic KeyError/BadRequest.
+    """Raised from request.files during debugging.
+
+    The idea is that it can provide a better error message than just a
+    generic KeyError.
     """
 
     def __init__(self, request: Request, key: str) -> None:
-        form_matches = request.form.getlist(key)
         buf = [
             f"You tried to access the file {key!r} in the request.files"
             " dictionary but it does not exist. The mimetype for the"
-            f" request is {request.mimetype!r} instead of"
+            f" request is {request.headers.get('content-type')!r} instead of"
             " 'multipart/form-data' which means that no file contents"
-            " were transmitted. To fix this error you should provide"
-            ' enctype="multipart/form-data" in your form.'
+            " were transmitted. To fix this error you should send the"
+            " request with the 'multipart/form-data' content type."
         ]
-        if form_matches:
-            names = ", ".join(repr(x) for x in form_matches)
-            buf.append(
-                "\n\nThe browser instead transmitted some file names. "
-                f"This was submitted: {names}"
-            )
         self.msg = "".join(buf)
 
     def __str__(self) -> str:
@@ -48,27 +42,18 @@ class DebugFilesKeyError(KeyError, AssertionError):
 
 
 class FormDataRoutingRedirect(AssertionError):
-    """This exception is raised in debug mode if a routing redirect
-    would cause the browser to drop the method or body. This happens
-    when method is not GET, HEAD or OPTIONS and the status code is not
-    307 or 308.
+    """This exception is raised in debug mode if a routing redirect would
+    cause the browser to drop the method or body.
+
+    This happens when the method is not GET, HEAD or OPTIONS and the
+    status code is not 307 or 308.
     """
 
     def __init__(self, request: Request) -> None:
-        exc = request.routing_exception
-        assert isinstance(exc, RequestRedirect)
         buf = [
             f"A request was sent to '{request.url}', but routing issued"
-            f" a redirect to the canonical URL '{exc.new_url}'."
+            " a redirect to the canonical URL."
         ]
-
-        if f"{request.base_url}/" == exc.new_url.partition("?")[0]:
-            buf.append(
-                " The URL was defined with a trailing slash. Pboot"
-                " will redirect to the URL with a trailing slash if it"
-                " was accessed without one."
-            )
-
         buf.append(
             " Send requests to the canonical URL, or use 307 or 308 for"
             " routing redirects. Otherwise, browsers will drop form"
@@ -76,32 +61,6 @@ class FormDataRoutingRedirect(AssertionError):
             "This exception is only raised in debug mode."
         )
         super().__init__("".join(buf))
-
-
-def attach_enctype_error_multidict(request: Request) -> None:
-    """Patch ``request.files.__getitem__`` to raise a descriptive error
-    about ``enctype=multipart/form-data``.
-
-    :param request: The request to patch.
-    :meta private:
-    """
-    oldcls = request.files.__class__
-
-    class newcls(oldcls):  # type: ignore[valid-type, misc]
-        def __getitem__(self, key: str) -> t.Any:
-            try:
-                return super().__getitem__(key)
-            except KeyError as e:
-                if key not in request.form:
-                    raise
-
-                raise DebugFilesKeyError(request, key).with_traceback(
-                    e.__traceback__
-                ) from None
-
-    newcls.__name__ = oldcls.__name__
-    newcls.__module__ = oldcls.__module__
-    request.files.__class__ = newcls
 
 
 def _dump_loader_info(loader: BaseLoader) -> t.Iterator[str]:
@@ -122,17 +81,22 @@ def _dump_loader_info(loader: BaseLoader) -> t.Iterator[str]:
 
 
 def explain_template_loading_attempts(
-    app: App,
+    app: Pboot,
     template: str,
     attempts: list[
         tuple[
+            t.Any,
             BaseLoader,
-            Scaffold,
             tuple[str, str | None, t.Callable[[], bool] | None] | None,
         ]
     ],
 ) -> None:
-    """This should help developers understand what failed"""
+    """Explain what the template loaders tried, to help find the template.
+
+    :param app: The application that is loading the template.
+    :param template: The name of the template.
+    :param attempts: The loaders that were tried, with their result.
+    """
     info = [f"Locating template {template!r}:"]
     total_found = 0
     blueprint = None
@@ -140,14 +104,8 @@ def explain_template_loading_attempts(
     if (ctx := _cv_app.get(None)) is not None and ctx.has_request:
         blueprint = ctx.request.blueprint
 
-    for idx, (loader, srcobj, triple) in enumerate(attempts):
-        if isinstance(srcobj, App):
-            src_info = f"application {srcobj.import_name!r}"
-        elif isinstance(srcobj, Blueprint):
-            src_info = f"blueprint {srcobj.name!r} ({srcobj.import_name})"
-        else:
-            src_info = repr(srcobj)
-
+    for idx, (srcobj, loader, triple) in enumerate(attempts):
+        src_info = repr(srcobj)
         info.append(f"{idx + 1:5}: trying loader of {src_info}")
 
         for line in _dump_loader_info(loader):
@@ -174,6 +132,36 @@ def explain_template_loading_attempts(
             f" to the blueprint {blueprint!r}."
         )
         info.append("  Maybe you did not place a template in the right folder?")
-        info.append("  See https://gitee.com/pboot-org/pboot/blob/main/docs/blueprints.rst")
 
     app.logger.info("\n".join(info))
+
+
+__all__ = [
+    "DebugFilesKeyError",
+    "FormDataRoutingRedirect",
+    "UnexpectedUnicodeError",
+    "attach_enctype_error_multidict",
+    "explain_template_loading_attempts",
+]
+
+
+def attach_enctype_error_multidict(request: Request) -> None:
+    """Patch ``request.files`` to raise a descriptive error about the
+    ``multipart/form-data`` content type.
+
+    :param request: The request to patch.
+    """
+    oldcls = request.files.__class__
+
+    class newcls(oldcls):  # type: ignore[valid-type, misc]
+        async def __getitem__(self, key: str) -> t.Any:
+            try:
+                return await super().__getitem__(key)
+            except KeyError as e:
+                raise DebugFilesKeyError(request, key).with_traceback(
+                    e.__traceback__
+                ) from None
+
+    newcls.__name__ = oldcls.__name__
+    newcls.__module__ = oldcls.__module__
+    request.files.__class__ = newcls

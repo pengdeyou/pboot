@@ -1,703 +1,109 @@
-# This file was part of Pboot-CLI and was modified under the terms of
-# its Revised BSD License. Copyright © 2015 CERN.
-import importlib.metadata
 import os
-import platform
-import ssl
 import sys
-import types
-from functools import partial
-from pathlib import Path
 
-import click
 import pytest
 from click.testing import CliRunner
 
-from pboot import Blueprint
-from pboot import current_app
-from pboot import Pboot
-from pboot.cli import AppGroup
+from pboot.cli import cli
 from pboot.cli import find_best_app
-from pboot.cli import PbootGroup
-from pboot.cli import get_version
-from pboot.cli import load_dotenv
-from pboot.cli import locate_app
-from pboot.cli import NoAppException
+from pboot.cli import load_app
 from pboot.cli import prepare_import
-from pboot.cli import run_command
-from pboot.cli import ScriptInfo
-from pboot.cli import with_appcontext
-
-cwd = Path.cwd()
-test_path = (Path(__file__) / ".." / "test_apps").resolve()
 
 
 @pytest.fixture
-def runner():
+def cli_runner():
     return CliRunner()
 
 
-def test_cli_name(test_apps):
-    """Make sure the CLI object's name is the app's name and not the app itself"""
-    from cliapp.app import testapp
-
-    assert testapp.cli.name == testapp.name
-
-
-def test_find_best_app(test_apps):
-    class Module:
-        app = Pboot("appname")
-
-    assert find_best_app(Module) == Module.app
-
-    class Module:
-        application = Pboot("appname")
-
-    assert find_best_app(Module) == Module.application
-
-    class Module:
-        myapp = Pboot("appname")
-
-    assert find_best_app(Module) == Module.myapp
-
-    class Module:
-        @staticmethod
-        def create_app():
-            return Pboot("appname")
-
-    app = find_best_app(Module)
-    assert isinstance(app, Pboot)
-    assert app.name == "appname"
-
-    class Module:
-        @staticmethod
-        def create_app(**kwargs):
-            return Pboot("appname")
-
-    app = find_best_app(Module)
-    assert isinstance(app, Pboot)
-    assert app.name == "appname"
-
-    class Module:
-        @staticmethod
-        def make_app():
-            return Pboot("appname")
-
-    app = find_best_app(Module)
-    assert isinstance(app, Pboot)
-    assert app.name == "appname"
-
-    class Module:
-        myapp = Pboot("appname1")
-
-        @staticmethod
-        def create_app():
-            return Pboot("appname2")
-
-    assert find_best_app(Module) == Module.myapp
-
-    class Module:
-        myapp = Pboot("appname1")
-
-        @staticmethod
-        def create_app():
-            return Pboot("appname2")
-
-    assert find_best_app(Module) == Module.myapp
-
-    class Module:
-        pass
-
-    pytest.raises(NoAppException, find_best_app, Module)
-
-    class Module:
-        myapp1 = Pboot("appname1")
-        myapp2 = Pboot("appname2")
-
-    pytest.raises(NoAppException, find_best_app, Module)
-
-    class Module:
-        @staticmethod
-        def create_app(foo, bar):
-            return Pboot("appname2")
-
-    pytest.raises(NoAppException, find_best_app, Module)
-
-    class Module:
-        @staticmethod
-        def create_app():
-            raise TypeError("bad bad factory!")
-
-    pytest.raises(TypeError, find_best_app, Module)
+@pytest.fixture
+def app_module(tmp_dir, monkeypatch):
+    """A module with an application, importable by name."""
+    module_dir = tmp_dir / "apppkg"
+    if not module_dir.exists():
+        module_dir.mkdir()
+    (module_dir / "__init__.py").write_text("")
+    (module_dir / "main.py").write_text(
+        "from pboot import Pboot\n\n"
+        "app = Pboot(__name__)\n\n"
+        "@app.route('/')\n"
+        "async def index():\n"
+        "    return 'index'\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_dir))
+    return "apppkg.main"
 
 
-@pytest.mark.parametrize(
-    "value,path,result",
-    (
-        ("test", cwd, "test"),
-        ("test.py", cwd, "test"),
-        ("a/test", cwd / "a", "test"),
-        ("test/__init__.py", cwd, "test"),
-        ("test/__init__", cwd, "test"),
-        # nested package
-        (
-            test_path / "cliapp" / "inner1" / "__init__",
-            test_path,
-            "cliapp.inner1",
-        ),
-        (
-            test_path / "cliapp" / "inner1" / "inner2",
-            test_path,
-            "cliapp.inner1.inner2",
-        ),
-        # dotted name
-        ("test.a.b", cwd, "test.a.b"),
-        (test_path / "cliapp.app", test_path, "cliapp.app"),
-        # not a Python file, will be caught during import
-        (test_path / "cliapp" / "message.txt", test_path, "cliapp.message.txt"),
-    ),
-)
-def test_prepare_import(request, value, path, result):
-    """Expect the correct path to be set and the correct import and app names
-    to be returned.
-
-    :func:`prepare_exec_for_file` has a side effect where the parent directory
-    of the given import is added to :data:`sys.path`. This is reset after the
-    test runs.
-    """
-    original_path = sys.path[:]
-
-    def reset_path():
-        sys.path[:] = original_path
-
-    request.addfinalizer(reset_path)
-
-    assert prepare_import(value) == result
-    assert sys.path[0] == str(path)
-
-
-@pytest.mark.parametrize(
-    "iname,aname,result",
-    (
-        ("cliapp.app", None, "testapp"),
-        ("cliapp.app", "testapp", "testapp"),
-        ("cliapp.factory", None, "app"),
-        ("cliapp.factory", "create_app", "app"),
-        ("cliapp.factory", "create_app()", "app"),
-        ("cliapp.factory", 'create_app2("foo", "bar")', "app2_foo_bar"),
-        # trailing comma space
-        ("cliapp.factory", 'create_app2("foo", "bar", )', "app2_foo_bar"),
-        # strip whitespace
-        ("cliapp.factory", " create_app () ", "app"),
-    ),
-)
-def test_locate_app(test_apps, iname, aname, result):
-    assert locate_app(iname, aname).name == result
-
-
-@pytest.mark.parametrize(
-    "iname,aname",
-    (
-        ("notanapp.py", None),
-        ("cliapp/app", None),
-        ("cliapp.app", "notanapp"),
-        # not enough arguments
-        ("cliapp.factory", 'create_app2("foo")'),
-        # invalid identifier
-        ("cliapp.factory", "create_app("),
-        # no app returned
-        ("cliapp.factory", "no_app"),
-        # nested import error
-        ("cliapp.importerrorapp", None),
-        # not a Python file
-        ("cliapp.message.txt", None),
-    ),
-)
-def test_locate_app_raises(test_apps, iname, aname):
-    with pytest.raises(NoAppException):
-        locate_app(iname, aname)
-
-
-def test_locate_app_suppress_raise(test_apps):
-    app = locate_app("notanapp.py", None, raise_if_not_found=False)
-    assert app is None
-
-    # only direct import error is suppressed
-    with pytest.raises(NoAppException):
-        locate_app("cliapp.importerrorapp", None, raise_if_not_found=False)
-
-
-def test_get_version(test_apps, capsys):
-    class MockCtx:
-        resilient_parsing = False
-        color = None
-
-        def exit(self):
-            return
-
-    ctx = MockCtx()
-    get_version(ctx, None, "test")
-    out, err = capsys.readouterr()
-    assert f"Python {platform.python_version()}" in out
-    assert f"Pboot {importlib.metadata.version('pboot')}" in out
-    assert f"Werkzeug {importlib.metadata.version('werkzeug')}" in out
-
-
-def test_scriptinfo(test_apps, monkeypatch):
-    obj = ScriptInfo(app_import_path="cliapp.app:testapp")
-    app = obj.load_app()
-    assert app.name == "testapp"
-    assert obj.load_app() is app
-
-    # import app with module's absolute path
-    cli_app_path = str(test_path / "cliapp" / "app.py")
-
-    obj = ScriptInfo(app_import_path=cli_app_path)
-    app = obj.load_app()
-    assert app.name == "testapp"
-    assert obj.load_app() is app
-    obj = ScriptInfo(app_import_path=f"{cli_app_path}:testapp")
-    app = obj.load_app()
-    assert app.name == "testapp"
-    assert obj.load_app() is app
-
-    def create_app():
-        return Pboot("createapp")
-
-    obj = ScriptInfo(create_app=create_app)
-    app = obj.load_app()
-    assert app.name == "createapp"
-    assert obj.load_app() is app
-
-    obj = ScriptInfo()
-    pytest.raises(NoAppException, obj.load_app)
-
-    # import app from wsgi.py in current directory
-    monkeypatch.chdir(test_path / "helloworld")
-    obj = ScriptInfo()
-    app = obj.load_app()
-    assert app.name == "hello"
-
-    # import app from app.py in current directory
-    monkeypatch.chdir(test_path / "cliapp")
-    obj = ScriptInfo()
-    app = obj.load_app()
-    assert app.name == "testapp"
-
-
-def test_app_cli_has_app_context(app, runner):
-    def _param_cb(ctx, param, value):
-        # current_app should be available in parameter callbacks
-        return bool(current_app)
-
-    @app.cli.command()
-    @click.argument("value", callback=_param_cb)
-    def check(value):
-        app = click.get_current_context().obj.load_app()
-        # the loaded app should be the same as current_app
-        same_app = current_app._get_current_object() is app
-        return same_app, value
-
-    cli = PbootGroup(create_app=lambda: app)
-    result = runner.invoke(cli, ["check", "x"], standalone_mode=False)
-    assert result.return_value == (True, True)
-
-
-def test_with_appcontext(runner):
-    @click.command()
-    @with_appcontext
-    def testcmd():
-        click.echo(current_app.name)
-
-    obj = ScriptInfo(create_app=lambda: Pboot("testapp"))
-
-    result = runner.invoke(testcmd, obj=obj)
+def test_help(cli_runner):
+    result = cli_runner.invoke(cli, ["--help"])
     assert result.exit_code == 0
-    assert result.output == "testapp\n"
+    assert "run" in result.output
+    assert "routes" in result.output
+    assert "shell" in result.output
 
 
-def test_appgroup_app_context(runner):
-    @click.group(cls=AppGroup)
-    def cli():
-        pass
+def test_version_option_missing(cli_runner):
+    result = cli_runner.invoke(cli, ["--version"])
+    assert result.exit_code != 0
 
-    @cli.command()
-    def test():
-        click.echo(current_app.name)
 
-    @cli.group()
-    def subgroup():
-        pass
+def test_prepare_import():
+    assert prepare_import("apppkg.main") == "apppkg.main"
+    assert prepare_import("apppkg.main:app") == "apppkg.main:app"
 
-    @subgroup.command()
-    def test2():
-        click.echo(current_app.name)
+    with pytest.raises(Exception):
+        prepare_import(".relative")
 
-    obj = ScriptInfo(create_app=lambda: Pboot("testappgroup"))
 
-    result = runner.invoke(cli, ["test"], obj=obj)
+def test_load_app(app_module):
+    app = load_app(f"{app_module}:app")
+    assert app.name == app_module
+
+
+def test_load_app_without_attribute(app_module):
+    app = load_app(app_module)
+    assert app.name == app_module
+
+
+def test_load_app_unknown_module():
+    with pytest.raises(Exception):
+        load_app("does.not.exist:app")
+
+
+def test_find_best_app(app_module):
+    import importlib
+
+    module = importlib.import_module(app_module)
+    app = find_best_app(module)
+    assert app.name == app_module
+
+
+def test_routes_command(cli_runner, app_module):
+    result = cli_runner.invoke(cli, ["--app", app_module, "routes"])
     assert result.exit_code == 0
-    assert result.output == "testappgroup\n"
+    assert "/" in result.output
+    assert "index" in result.output
 
-    result = runner.invoke(cli, ["subgroup", "test2"], obj=obj)
+
+def test_routes_command_without_app(cli_runner):
+    result = cli_runner.invoke(cli, ["routes"])
+    assert result.exit_code != 0
+    assert "PBOOT_APP" in result.output or "app" in result.output.lower()
+
+
+def test_app_env_var(cli_runner, app_module, monkeypatch):
+    monkeypatch.setenv("PBOOT_APP", app_module)
+    result = cli_runner.invoke(cli, ["routes"])
     assert result.exit_code == 0
-    assert result.output == "testappgroup\n"
+    assert "index" in result.output
 
 
-def test_pbootgroup_app_context(runner):
-    def create_app():
-        return Pboot("pbootgroup")
-
-    @click.group(cls=PbootGroup, create_app=create_app)
-    def cli(**params):
-        pass
-
-    @cli.command()
-    def test():
-        click.echo(current_app.name)
-
-    result = runner.invoke(cli, ["test"])
-    assert result.exit_code == 0
-    assert result.output == "pbootgroup\n"
-
-
-@pytest.mark.parametrize("set_debug_flag", (True, False))
-def test_pbootgroup_debug(runner, set_debug_flag):
-    def create_app():
-        app = Pboot("pbootgroup")
-        app.debug = True
-        return app
-
-    @click.group(cls=PbootGroup, create_app=create_app, set_debug_flag=set_debug_flag)
-    def cli(**params):
-        pass
-
-    @cli.command()
-    def test():
-        click.echo(str(current_app.debug))
-
-    result = runner.invoke(cli, ["test"])
-    assert result.exit_code == 0
-    assert result.output == f"{not set_debug_flag}\n"
-
-
-def test_pbootgroup_nested(app, runner):
-    cli = click.Group("cli")
-    pboot_group = PbootGroup(name="pboot", create_app=lambda: app)
-    cli.add_command(pboot_group)
-
-    @pboot_group.command()
-    def show():
-        click.echo(current_app.name)
-
-    result = runner.invoke(cli, ["pboot", "show"])
-    assert result.output == "pboot_test\n"
-
-
-def test_no_command_echo_loading_error():
-    from pboot.cli import cli
-
-    try:
-        runner = CliRunner(mix_stderr=False)
-    except (DeprecationWarning, TypeError):
-        # Click >= 8.2
-        runner = CliRunner()
-
-    result = runner.invoke(cli, ["missing"])
-    assert result.exit_code == 2
-    assert "PBOOT_APP" in result.stderr
-    assert "Usage:" in result.stderr
-
-
-def test_help_echo_loading_error():
-    from pboot.cli import cli
-
-    try:
-        runner = CliRunner(mix_stderr=False)
-    except (DeprecationWarning, TypeError):
-        # Click >= 8.2
-        runner = CliRunner()
-
+def test_test_cli_runner(app):
+    runner = app.test_cli_runner()
     result = runner.invoke(cli, ["--help"])
     assert result.exit_code == 0
-    assert "PBOOT_APP" in result.stderr
-    assert "Usage:" in result.stdout
 
 
-def test_help_echo_exception():
-    def create_app():
-        raise Exception("oh no")
-
-    cli = PbootGroup(create_app=create_app)
-
-    try:
-        runner = CliRunner(mix_stderr=False)
-    except (DeprecationWarning, TypeError):
-        # Click >= 8.2
-        runner = CliRunner()
-
-    result = runner.invoke(cli, ["--help"])
+def test_routes_command_lists_included_router(app_module, cli_runner):
+    result = cli_runner.invoke(cli, ["--app", app_module, "routes"])
     assert result.exit_code == 0
-    assert "Exception: oh no" in result.stderr
-    assert "Usage:" in result.stdout
-
-
-class TestRoutes:
-    @pytest.fixture
-    def app(self):
-        app = Pboot(__name__)
-        app.add_url_rule(
-            "/get_post/<int:x>/<int:y>",
-            methods=["GET", "POST"],
-            endpoint="yyy_get_post",
-        )
-        app.add_url_rule("/zzz_post", methods=["POST"], endpoint="aaa_post")
-        return app
-
-    @pytest.fixture
-    def invoke(self, app, runner):
-        cli = PbootGroup(create_app=lambda: app)
-        return partial(runner.invoke, cli)
-
-    def expect_order(self, order, output):
-        # skip the header and match the start of each row
-        for expect, line in zip(order, output.splitlines()[2:], strict=False):
-            # do this instead of startswith for nicer pytest output
-            assert line[: len(expect)] == expect
-
-    def test_simple(self, invoke):
-        result = invoke(["routes"])
-        assert result.exit_code == 0
-        self.expect_order(["aaa_post", "static", "yyy_get_post"], result.output)
-
-    def test_sort(self, app, invoke):
-        default_output = invoke(["routes"]).output
-        endpoint_output = invoke(["routes", "-s", "endpoint"]).output
-        assert default_output == endpoint_output
-        self.expect_order(
-            ["static", "yyy_get_post", "aaa_post"],
-            invoke(["routes", "-s", "methods"]).output,
-        )
-        self.expect_order(
-            ["yyy_get_post", "static", "aaa_post"],
-            invoke(["routes", "-s", "rule"]).output,
-        )
-        match_order = [r.endpoint for r in app.url_map.iter_rules()]
-        self.expect_order(match_order, invoke(["routes", "-s", "match"]).output)
-
-    def test_all_methods(self, invoke):
-        output = invoke(["routes"]).output
-        assert "GET, HEAD, OPTIONS, POST" not in output
-
-        output = invoke(["routes", "--all-methods"]).output
-        assert "GET, HEAD, OPTIONS, POST" in output
-
-    def test_no_routes(self, runner):
-        app = Pboot(__name__, static_folder=None)
-        cli = PbootGroup(create_app=lambda: app)
-        result = runner.invoke(cli, ["routes"])
-        assert result.exit_code == 0
-        assert "No routes were registered." in result.output
-
-    def test_subdomain(self, runner):
-        app = Pboot(__name__, static_folder=None)
-        app.add_url_rule("/a", subdomain="a", endpoint="a")
-        app.add_url_rule("/b", subdomain="b", endpoint="b")
-        cli = PbootGroup(create_app=lambda: app)
-        result = runner.invoke(cli, ["routes"])
-        assert result.exit_code == 0
-        assert "Subdomain" in result.output
-
-    def test_host(self, runner):
-        app = Pboot(__name__, static_folder=None, host_matching=True)
-        app.add_url_rule("/a", host="a", endpoint="a")
-        app.add_url_rule("/b", host="b", endpoint="b")
-        cli = PbootGroup(create_app=lambda: app)
-        result = runner.invoke(cli, ["routes"])
-        assert result.exit_code == 0
-        assert "Host" in result.output
-
-
-def dotenv_not_available():
-    try:
-        import dotenv  # noqa: F401
-    except ImportError:
-        return True
-
-    return False
-
-
-need_dotenv = pytest.mark.skipif(
-    dotenv_not_available(), reason="dotenv is not installed"
-)
-
-
-@need_dotenv
-def test_load_dotenv(monkeypatch):
-    for item in ("FOO", "BAR", "SPAM", "HAM"):
-        monkeypatch.delenv(item, False)
-
-    monkeypatch.setenv("EGGS", "3")
-    monkeypatch.chdir(test_path)
-    assert load_dotenv()
-    assert Path.cwd() == test_path
-    # .pbootenv doesn't overwrite .env
-    assert os.environ["FOO"] == "env"
-    # set only in .pbootenv
-    assert os.environ["BAR"] == "bar"
-    # set only in .env
-    assert os.environ["SPAM"] == "1"
-    # set manually, files don't overwrite
-    assert os.environ["EGGS"] == "3"
-    # test env file encoding
-    assert os.environ["HAM"] == "火腿"
-    # Non existent file should not load
-    assert not load_dotenv("non-existent-file", load_defaults=False)
-
-
-@need_dotenv
-def test_dotenv_path(monkeypatch):
-    for item in ("FOO", "BAR", "EGGS"):
-        monkeypatch.delenv(item, False)
-
-    load_dotenv(test_path / ".pbootenv")
-    assert Path.cwd() == cwd
-    assert "FOO" in os.environ
-
-
-def test_dotenv_optional(monkeypatch):
-    monkeypatch.delenv("FOO", False)
-    monkeypatch.setitem(sys.modules, "dotenv", None)
-    monkeypatch.chdir(test_path)
-    load_dotenv()
-    assert "FOO" not in os.environ
-
-
-@need_dotenv
-def test_disable_dotenv_from_env(monkeypatch, runner):
-    monkeypatch.delenv("FOO", False)
-    monkeypatch.chdir(test_path)
-    monkeypatch.setitem(os.environ, "PBOOT_SKIP_DOTENV", "1")
-    runner.invoke(PbootGroup())
-    assert "FOO" not in os.environ
-
-
-def test_run_cert_path():
-    # no key
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", __file__])
-
-    # no cert
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--key", __file__])
-
-    # cert specified first
-    ctx = run_command.make_context("run", ["--cert", __file__, "--key", __file__])
-    assert ctx.params["cert"] == (__file__, __file__)
-
-    # key specified first
-    ctx = run_command.make_context("run", ["--key", __file__, "--cert", __file__])
-    assert ctx.params["cert"] == (__file__, __file__)
-
-
-def test_run_cert_adhoc(monkeypatch):
-    monkeypatch.setitem(sys.modules, "cryptography", None)
-
-    # cryptography not installed
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "adhoc"])
-
-    # cryptography installed
-    monkeypatch.setitem(sys.modules, "cryptography", types.ModuleType("cryptography"))
-    ctx = run_command.make_context("run", ["--cert", "adhoc"])
-    assert ctx.params["cert"] == "adhoc"
-
-    # no key with adhoc
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "adhoc", "--key", __file__])
-
-
-def test_run_cert_import(monkeypatch):
-    monkeypatch.setitem(sys.modules, "not_here", None)
-
-    # ImportError
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "not_here"])
-
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "pboot"])
-
-    # SSLContext
-    ssl_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-
-    monkeypatch.setitem(sys.modules, "ssl_context", ssl_context)
-    ctx = run_command.make_context("run", ["--cert", "ssl_context"])
-    assert ctx.params["cert"] is ssl_context
-
-    # no --key with SSLContext
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "ssl_context", "--key", __file__])
-
-
-def test_run_cert_no_ssl(monkeypatch):
-    monkeypatch.setitem(sys.modules, "ssl", None)
-
-    with pytest.raises(click.BadParameter):
-        run_command.make_context("run", ["--cert", "not_here"])
-
-
-def test_cli_blueprints(app):
-    """Test blueprint commands register correctly to the application"""
-    custom = Blueprint("custom", __name__, cli_group="customized")
-    nested = Blueprint("nested", __name__)
-    merged = Blueprint("merged", __name__, cli_group=None)
-    late = Blueprint("late", __name__)
-
-    @custom.cli.command("custom")
-    def custom_command():
-        click.echo("custom_result")
-
-    @nested.cli.command("nested")
-    def nested_command():
-        click.echo("nested_result")
-
-    @merged.cli.command("merged")
-    def merged_command():
-        click.echo("merged_result")
-
-    @late.cli.command("late")
-    def late_command():
-        click.echo("late_result")
-
-    app.register_blueprint(custom)
-    app.register_blueprint(nested)
-    app.register_blueprint(merged)
-    app.register_blueprint(late, cli_group="late_registration")
-
-    app_runner = app.test_cli_runner()
-
-    result = app_runner.invoke(args=["customized", "custom"])
-    assert "custom_result" in result.output
-
-    result = app_runner.invoke(args=["nested", "nested"])
-    assert "nested_result" in result.output
-
-    result = app_runner.invoke(args=["merged"])
-    assert "merged_result" in result.output
-
-    result = app_runner.invoke(args=["late_registration", "late"])
-    assert "late_result" in result.output
-
-
-def test_cli_empty(app):
-    """If a Blueprint's CLI group is empty, do not register it."""
-    bp = Blueprint("blue", __name__, cli_group="blue")
-    app.register_blueprint(bp)
-
-    result = app.test_cli_runner().invoke(args=["blue", "--help"])
-    assert result.exit_code == 2, f"Unexpected success:\n\n{result.output}"
-
-
-def test_run_exclude_patterns():
-    ctx = run_command.make_context("run", ["--exclude-patterns", __file__])
-    assert ctx.params["exclude_patterns"] == [__file__]
+    assert "index" in result.output

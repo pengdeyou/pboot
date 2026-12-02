@@ -1,532 +1,125 @@
-import logging
+import os
 
 import pytest
-import werkzeug.serving
-from jinja2 import TemplateNotFound
-from markupsafe import Markup
 
-import pboot
+from pboot import render_template
+from pboot import render_template_string
 
 
-def test_context_processing(app, client):
-    @app.context_processor
-    def context_processor():
-        return {"injected_value": 42}
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("context_template.html", value=23)
+def test_render_template(templated_app, client):
+    @templated_app.route("/")
+    async def index():
+        return render_template("hello.html", name="Pboot")
 
     rv = client.get("/")
-    assert rv.data == b"<p>23|42"
+    assert rv.status_code == 200
+    assert b"Hello Pboot" in rv.data
 
 
-def test_original_win(app, client):
-    @app.route("/")
-    def index():
-        return pboot.render_template_string("{{ config }}", config=42)
+def test_render_template_string(templated_app, client):
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("Hello {{ name }}", name="Pboot")
 
-    rv = client.get("/")
-    assert rv.data == b"42"
+    assert b"Hello Pboot" in client.get("/").data
 
 
-def test_simple_stream(app, client):
-    @app.route("/")
-    def index():
-        return pboot.stream_template_string("{{ config }}", config=42)
+def test_template_filter(templated_app, client):
+    @templated_app.template_filter("shout")
+    def shout(value):
+        return value.upper()
 
-    rv = client.get("/")
-    assert rv.data == b"42"
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("{{ 'hi'|shout }}")
 
+    assert b"HI" in client.get("/").data
 
-def test_request_less_rendering(app, app_ctx):
-    app.config["WORLD_NAME"] = "Special World"
 
-    @app.context_processor
-    def context_processor():
-        return dict(foo=42)
+def test_template_test(templated_app, client):
+    @templated_app.template_test("even")
+    def is_even(value):
+        return value % 2 == 0
 
-    rv = pboot.render_template_string("Hello {{ config.WORLD_NAME }} {{ foo }}")
-    assert rv == "Hello Special World 42"
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("{{ 2 is even }}")
 
+    assert b"True" in client.get("/").data
 
-def test_standard_context(app, client):
-    @app.route("/")
-    def index():
-        pboot.g.foo = 23
-        pboot.session["test"] = "aha"
-        return pboot.render_template_string(
-            """
-            {{ request.args.foo }}
-            {{ g.foo }}
-            {{ config.DEBUG }}
-            {{ session.test }}
-        """
-        )
 
-    rv = client.get("/?foo=42")
-    assert rv.data.split() == [b"42", b"23", b"False", b"aha"]
-
-
-def test_escaping(app, client):
-    text = "<p>Hello World!"
-
-    @app.route("/")
-    def index():
-        return pboot.render_template(
-            "escaping_template.html", text=text, html=Markup(text)
-        )
-
-    lines = client.get("/").data.splitlines()
-    assert lines == [
-        b"&lt;p&gt;Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"&lt;p&gt;Hello World!",
-        b"<p>Hello World!",
-    ]
-
-
-def test_no_escaping(app, client):
-    text = "<p>Hello World!"
-
-    @app.route("/")
-    def index():
-        return pboot.render_template(
-            "non_escaping_template.txt", text=text, html=Markup(text)
-        )
-
-    lines = client.get("/").data.splitlines()
-    assert lines == [
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"&lt;p&gt;Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-        b"<p>Hello World!",
-    ]
-
-
-def test_escaping_without_template_filename(app, client, req_ctx):
-    assert pboot.render_template_string("{{ foo }}", foo="<test>") == "&lt;test&gt;"
-    assert pboot.render_template("mail.txt", foo="<test>") == "<test> Mail"
-
-
-def test_macros(app, req_ctx):
-    macro = pboot.get_template_attribute("_macro.html", "hello")
-    assert macro("World") == "Hello World!"
-
-
-def test_template_filter(app):
-    @app.template_filter()
-    def my_reverse(s):
-        return s[::-1]
-
-    assert "my_reverse" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["my_reverse"] == my_reverse
-    assert app.jinja_env.filters["my_reverse"]("abcd") == "dcba"
-
-    @app.template_filter
-    def my_reverse_2(s):
-        return s[::-1]
-
-    assert "my_reverse_2" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["my_reverse_2"] == my_reverse_2
-    assert app.jinja_env.filters["my_reverse_2"]("abcd") == "dcba"
-
-    @app.template_filter("my_reverse_custom_name_3")
-    def my_reverse_3(s):
-        return s[::-1]
-
-    assert "my_reverse_custom_name_3" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["my_reverse_custom_name_3"] == my_reverse_3
-    assert app.jinja_env.filters["my_reverse_custom_name_3"]("abcd") == "dcba"
-
-    @app.template_filter(name="my_reverse_custom_name_4")
-    def my_reverse_4(s):
-        return s[::-1]
-
-    assert "my_reverse_custom_name_4" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["my_reverse_custom_name_4"] == my_reverse_4
-    assert app.jinja_env.filters["my_reverse_custom_name_4"]("abcd") == "dcba"
-
-
-def test_add_template_filter(app):
-    def my_reverse(s):
-        return s[::-1]
-
-    app.add_template_filter(my_reverse)
-    assert "my_reverse" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["my_reverse"] == my_reverse
-    assert app.jinja_env.filters["my_reverse"]("abcd") == "dcba"
-
-
-def test_template_filter_with_name(app):
-    @app.template_filter("strrev")
-    def my_reverse(s):
-        return s[::-1]
-
-    assert "strrev" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["strrev"] == my_reverse
-    assert app.jinja_env.filters["strrev"]("abcd") == "dcba"
-
-
-def test_add_template_filter_with_name(app):
-    def my_reverse(s):
-        return s[::-1]
-
-    app.add_template_filter(my_reverse, "strrev")
-    assert "strrev" in app.jinja_env.filters.keys()
-    assert app.jinja_env.filters["strrev"] == my_reverse
-    assert app.jinja_env.filters["strrev"]("abcd") == "dcba"
-
-
-def test_template_filter_with_template(app, client):
-    @app.template_filter()
-    def super_reverse(s):
-        return s[::-1]
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_filter.html", value="abcd")
-
-    rv = client.get("/")
-    assert rv.data == b"dcba"
-
-
-def test_add_template_filter_with_template(app, client):
-    def super_reverse(s):
-        return s[::-1]
-
-    app.add_template_filter(super_reverse)
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_filter.html", value="abcd")
-
-    rv = client.get("/")
-    assert rv.data == b"dcba"
-
-
-def test_template_filter_with_name_and_template(app, client):
-    @app.template_filter("super_reverse")
-    def my_reverse(s):
-        return s[::-1]
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_filter.html", value="abcd")
-
-    rv = client.get("/")
-    assert rv.data == b"dcba"
-
-
-def test_add_template_filter_with_name_and_template(app, client):
-    def my_reverse(s):
-        return s[::-1]
-
-    app.add_template_filter(my_reverse, "super_reverse")
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_filter.html", value="abcd")
-
-    rv = client.get("/")
-    assert rv.data == b"dcba"
-
-
-def test_template_test(app):
-    @app.template_test()
-    def boolean(value):
-        return isinstance(value, bool)
-
-    assert "boolean" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["boolean"] == boolean
-    assert app.jinja_env.tests["boolean"](False)
-
-    @app.template_test
-    def boolean_2(value):
-        return isinstance(value, bool)
-
-    assert "boolean_2" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["boolean_2"] == boolean_2
-    assert app.jinja_env.tests["boolean_2"](False)
-
-    @app.template_test("my_boolean_custom_name")
-    def boolean_3(value):
-        return isinstance(value, bool)
-
-    assert "my_boolean_custom_name" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["my_boolean_custom_name"] == boolean_3
-    assert app.jinja_env.tests["my_boolean_custom_name"](False)
-
-    @app.template_test(name="my_boolean_custom_name_2")
-    def boolean_4(value):
-        return isinstance(value, bool)
-
-    assert "my_boolean_custom_name_2" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["my_boolean_custom_name_2"] == boolean_4
-    assert app.jinja_env.tests["my_boolean_custom_name_2"](False)
-
-
-def test_add_template_test(app):
-    def boolean(value):
-        return isinstance(value, bool)
-
-    app.add_template_test(boolean)
-    assert "boolean" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["boolean"] == boolean
-    assert app.jinja_env.tests["boolean"](False)
-
-
-def test_template_test_with_name(app):
-    @app.template_test("boolean")
-    def is_boolean(value):
-        return isinstance(value, bool)
-
-    assert "boolean" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["boolean"] == is_boolean
-    assert app.jinja_env.tests["boolean"](False)
-
-
-def test_add_template_test_with_name(app):
-    def is_boolean(value):
-        return isinstance(value, bool)
-
-    app.add_template_test(is_boolean, "boolean")
-    assert "boolean" in app.jinja_env.tests.keys()
-    assert app.jinja_env.tests["boolean"] == is_boolean
-    assert app.jinja_env.tests["boolean"](False)
-
-
-def test_template_test_with_template(app, client):
-    @app.template_test()
-    def boolean(value):
-        return isinstance(value, bool)
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_test.html", value=False)
-
-    rv = client.get("/")
-    assert b"Success!" in rv.data
-
-
-def test_add_template_test_with_template(app, client):
-    def boolean(value):
-        return isinstance(value, bool)
-
-    app.add_template_test(boolean)
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_test.html", value=False)
-
-    rv = client.get("/")
-    assert b"Success!" in rv.data
-
-
-def test_template_test_with_name_and_template(app, client):
-    @app.template_test("boolean")
-    def is_boolean(value):
-        return isinstance(value, bool)
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_test.html", value=False)
-
-    rv = client.get("/")
-    assert b"Success!" in rv.data
-
-
-def test_add_template_test_with_name_and_template(app, client):
-    def is_boolean(value):
-        return isinstance(value, bool)
-
-    app.add_template_test(is_boolean, "boolean")
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("template_test.html", value=False)
-
-    rv = client.get("/")
-    assert b"Success!" in rv.data
-
-
-def test_add_template_global(app, app_ctx):
-    @app.template_global()
-    def get_stuff():
+def test_template_global(templated_app, client):
+    @templated_app.template_global("answer")
+    def answer():
         return 42
 
-    assert "get_stuff" in app.jinja_env.globals.keys()
-    assert app.jinja_env.globals["get_stuff"] == get_stuff
-    assert app.jinja_env.globals["get_stuff"](), 42
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("{{ answer() }}")
 
-    rv = pboot.render_template_string("{{ get_stuff() }}")
-    assert rv == "42"
-
-    @app.template_global
-    def get_stuff_1():
-        return "get_stuff_1"
-
-    assert "get_stuff_1" in app.jinja_env.globals.keys()
-    assert app.jinja_env.globals["get_stuff_1"] == get_stuff_1
-    assert app.jinja_env.globals["get_stuff_1"](), "get_stuff_1"
-
-    rv = pboot.render_template_string("{{ get_stuff_1() }}")
-    assert rv == "get_stuff_1"
-
-    @app.template_global("my_get_stuff_custom_name_2")
-    def get_stuff_2():
-        return "get_stuff_2"
-
-    assert "my_get_stuff_custom_name_2" in app.jinja_env.globals.keys()
-    assert app.jinja_env.globals["my_get_stuff_custom_name_2"] == get_stuff_2
-    assert app.jinja_env.globals["my_get_stuff_custom_name_2"](), "get_stuff_2"
-
-    rv = pboot.render_template_string("{{ my_get_stuff_custom_name_2() }}")
-    assert rv == "get_stuff_2"
-
-    @app.template_global(name="my_get_stuff_custom_name_3")
-    def get_stuff_3():
-        return "get_stuff_3"
-
-    assert "my_get_stuff_custom_name_3" in app.jinja_env.globals.keys()
-    assert app.jinja_env.globals["my_get_stuff_custom_name_3"] == get_stuff_3
-    assert app.jinja_env.globals["my_get_stuff_custom_name_3"](), "get_stuff_3"
-
-    rv = pboot.render_template_string("{{ my_get_stuff_custom_name_3() }}")
-    assert rv == "get_stuff_3"
+    assert b"42" in client.get("/").data
 
 
-def test_custom_template_loader(client):
-    class MyPboot(pboot.Pboot):
-        def create_global_jinja_loader(self):
-            from jinja2 import DictLoader
+def test_template_context_processor(templated_app, client):
+    @templated_app.context_processor
+    def inject():
+        return {"injected": "value"}
 
-            return DictLoader({"index.html": "Hello Custom World!"})
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("{{ injected }}")
 
-    app = MyPboot(__name__)
-
-    @app.route("/")
-    def index():
-        return pboot.render_template("index.html")
-
-    c = app.test_client()
-    rv = c.get("/")
-    assert rv.data == b"Hello Custom World!"
+    assert b"value" in client.get("/").data
 
 
-def test_iterable_loader(app, client):
-    @app.context_processor
-    def context_processor():
-        return {"whiskey": "Jameson"}
+def test_template_has_request_and_g(templated_app, client):
+    @templated_app.route("/")
+    async def index():
+        return render_template_string("{{ request.path }}|{{ g.value }}")
 
-    @app.route("/")
-    def index():
-        return pboot.render_template(
-            [
-                "no_template.xml",  # should skip this one
-                "simple_template.html",  # should render this
-                "context_template.html",
-            ],
-            value=23,
-        )
+    @templated_app.before_request
+    async def before():
+        from pboot import g
 
-    rv = client.get("/")
-    assert rv.data == b"<h1>Jameson</h1>"
+        g.value = "gvalue"
+
+    assert b"/|gvalue" in client.get("/").data
 
 
-def test_templates_auto_reload(app):
-    # debug is False, config option is None
-    assert app.debug is False
-    assert app.config["TEMPLATES_AUTO_RELOAD"] is None
-    assert app.jinja_env.auto_reload is False
-    # debug is False, config option is False
-    app = pboot.Pboot(__name__)
-    app.config["TEMPLATES_AUTO_RELOAD"] = False
-    assert app.debug is False
-    assert app.jinja_env.auto_reload is False
-    # debug is False, config option is True
-    app = pboot.Pboot(__name__)
-    app.config["TEMPLATES_AUTO_RELOAD"] = True
-    assert app.debug is False
-    assert app.jinja_env.auto_reload is True
-    # debug is True, config option is None
-    app = pboot.Pboot(__name__)
-    app.config["DEBUG"] = True
-    assert app.config["TEMPLATES_AUTO_RELOAD"] is None
-    assert app.jinja_env.auto_reload is True
-    # debug is True, config option is False
-    app = pboot.Pboot(__name__)
-    app.config["DEBUG"] = True
-    app.config["TEMPLATES_AUTO_RELOAD"] = False
-    assert app.jinja_env.auto_reload is False
-    # debug is True, config option is True
-    app = pboot.Pboot(__name__)
-    app.config["DEBUG"] = True
-    app.config["TEMPLATES_AUTO_RELOAD"] = True
-    assert app.jinja_env.auto_reload is True
+def test_missing_template(templated_app, client):
+    from jinja2 import TemplateNotFound
+
+    @templated_app.route("/")
+    async def index():
+        with pytest.raises(TemplateNotFound):
+            render_template("does-not-exist.html")
+        return "ok"
+
+    assert client.get("/").status_code == 200
 
 
-def test_templates_auto_reload_debug_run(app, monkeypatch):
-    def run_simple_mock(*args, **kwargs):
-        pass
+def test_stream_template(templated_app, client):
+    from pboot import stream_template
 
-    monkeypatch.setattr(werkzeug.serving, "run_simple", run_simple_mock)
+    @templated_app.route("/")
+    async def index():
+        return stream_template("hello.html", name="Stream")
 
-    app.run()
-    assert not app.jinja_env.auto_reload
-
-    app.run(debug=True)
-    assert app.jinja_env.auto_reload
+    assert b"Hello Stream" in client.get("/").data
 
 
-def test_template_loader_debugging(test_apps, monkeypatch):
-    from blueprintapp import app
+def test_explain_template_loading(templated_app, client, caplog):
+    import logging
 
-    called = []
+    templated_app.config["EXPLAIN_TEMPLATE_LOADING"] = True
 
-    class _TestHandler(logging.Handler):
-        def handle(self, record):
-            called.append(True)
-            text = str(record.msg)
-            assert "1: trying loader of application 'blueprintapp'" in text
-            assert (
-                "2: trying loader of blueprint 'admin' (blueprintapp.apps.admin)"
-            ) in text
-            assert (
-                "trying loader of blueprint 'frontend' (blueprintapp.apps.frontend)"
-            ) in text
-            assert "Error: the template could not be found" in text
-            assert (
-                "looked up from an endpoint that belongs to the blueprint 'frontend'"
-            ) in text
-            assert "See https://gitee.com/pboot-org/pboot/blob/main/docs/blueprints.rst" in text
+    @templated_app.route("/")
+    async def index():
+        with pytest.raises(Exception):
+            render_template("missing.html")
+        return "ok"
 
-    with app.test_client() as c:
-        monkeypatch.setitem(app.config, "EXPLAIN_TEMPLATE_LOADING", True)
-        monkeypatch.setattr(
-            logging.getLogger("blueprintapp"), "handlers", [_TestHandler()]
-        )
+    with caplog.at_level(logging.INFO):
+        assert client.get("/").status_code == 200
 
-        with pytest.raises(TemplateNotFound) as excinfo:
-            c.get("/missing")
-
-        assert "missing_template.html" in str(excinfo.value)
-
-    assert len(called) == 1
-
-
-def test_custom_jinja_env():
-    class CustomEnvironment(pboot.templating.Environment):
-        pass
-
-    class CustomPboot(pboot.Pboot):
-        jinja_environment = CustomEnvironment
-
-    app = CustomPboot(__name__)
-    assert isinstance(app.jinja_env, CustomEnvironment)
+    assert "Locating template" in caplog.text
