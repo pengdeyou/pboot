@@ -145,6 +145,10 @@ class PbootClient:
         """Send a request with the given method."""
         return PbootResponse(self._client.request(method, *args, **kwargs))
 
+    def websocket_connect(self, *args: t.Any, **kwargs: t.Any) -> t.Any:
+        """Open a WebSocket connection."""
+        return self._client.websocket_connect(*args, **kwargs)
+
     @contextmanager
     def session_transaction(self, *args: t.Any, **kwargs: t.Any) -> t.Iterator[t.Any]:
         """Open a session for testing.

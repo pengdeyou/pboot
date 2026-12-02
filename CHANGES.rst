@@ -1,3 +1,31 @@
+Version 4.0.4
+-------------
+
+Released 2026-12-03
+
+-   Complete the Flask 3.x compatible API surface. The application class
+    gains ``default_config``, ``testing``, ``has_static_folder``,
+    ``add_template_filter`` / ``add_template_test`` / ``add_template_global``,
+    ``query``, ``request_context``, ``handle_exception``, ``log_exception``,
+    ``should_ignore_error``, ``async_to_sync``, ``asgi_app``,
+    ``get_send_file_max_age``, ``auto_find_instance_path``,
+    ``request_class``, ``response_class``, ``jinja_environment``,
+    ``jinja_options``, ``test_client_class`` and ``test_cli_runner_class``.
+
+-   Complete the blueprint API surface with ``endpoint``,
+    ``register_error_handler``, ``add_app_template_filter`` /
+    ``add_app_template_test`` / ``add_app_template_global``, ``query``,
+    ``make_setup_state``, ``has_static_folder``, ``get_send_file_max_age``,
+    ``open_resource`` and ``send_static_file``.
+
+-   ``after_request`` now also runs for responses that did not match a
+    route, such as 404 responses, the same way Flask does.
+
+-   The test client supports ``websocket_connect``.
+
+-   Add a full documentation set under ``docs/``, and a test module that
+    runs every documented example so the docs cannot drift from the code.
+
 Version 4.0.3
 -------------
 

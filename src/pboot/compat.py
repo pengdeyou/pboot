@@ -40,6 +40,7 @@ from .signals import (
 )
 from .templating import DispatchingJinjaLoader, Environment
 from .wrappers import Request as PbootRequest
+from .wrappers import Response as PbootResponse
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
@@ -242,6 +243,9 @@ class PbootAPIRoute(APIRoute):
                     if rv is not None:
                         response = rv
 
+            # 标记一下, 避免中间件对同一响应再执行一次 after_request。
+            request.scope["pboot_after_request"] = True
+
             return response
 
         return pboot_route_handler
@@ -306,6 +310,7 @@ class PbootContextMiddleware:
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 self._save_session(app, ctx, message)
+                await self._run_after_request(app, ctx, message)
             await send(message)
 
         exc: BaseException | None = None
@@ -322,6 +327,42 @@ class PbootContextMiddleware:
             appcontext_tearing_down.send(app, exc=exc)
             request_finished.send(app)
             ctx.pop()
+
+    async def _run_after_request(
+        self, app: Pboot, ctx: AppContext, message: Message
+    ) -> None:
+        """Run the ``after_request`` functions for responses that did not go
+        through a route handler, such as 404 responses.
+
+        Flask runs ``after_request`` for every response, including the
+        ones produced by error handlers.
+        """
+        if ctx.request is not None and ctx.request.scope.get("pboot_after_request"):
+            return
+
+        funcs = app.after_request_funcs.get(None, [])
+
+        if not funcs:
+            return
+
+        headers = MutableHeaders(scope=message)
+        response = Response(
+            content=b"",
+            status_code=int(message.get("status", 200)),
+            headers=dict(headers),
+        )
+
+        for func in reversed(funcs):
+            rv = await call_hook(func, response)
+            if rv is not None:
+                response = rv
+
+        message["status"] = response.status_code
+        headers = MutableHeaders(scope=message)
+        for key, value in response.headers.items():
+            if key.lower() in {"content-length", "content-type"}:
+                continue
+            headers[key] = value
 
     def _save_session(self, app: Pboot, ctx: AppContext, message: Message) -> None:
         if not ctx._session_loaded:
@@ -399,7 +440,6 @@ class PbootCompatMixin:
 
         router: APIRouter
         import_name: str
-        debug: bool
         state: t.Any
         title: str
         version: str
@@ -435,6 +475,62 @@ class PbootCompatMixin:
     session_interface_class: t.ClassVar[type[SessionInterface]] = (
         SecureCookieSessionInterface
     )
+
+    #: The class used to create the test client.
+    test_client_class: t.ClassVar[t.Any] = None
+
+    #: The class used to create the CLI runner.
+    test_cli_runner_class: t.ClassVar[t.Any] = None
+
+    #: The request class used by the application.
+    request_class: t.ClassVar[t.Any] = PbootRequest
+
+    #: The response class used by the application.
+    response_class: t.ClassVar[t.Any] = PbootResponse
+
+    #: The Jinja environment class used to render templates.
+    jinja_environment: t.ClassVar[type[Environment]] = Environment
+
+    #: The default options passed to the Jinja environment.
+    jinja_options: t.ClassVar[dict[str, t.Any]] = {}
+
+    #: Whether the application runs in debug mode.
+    debug: bool = False
+
+    #: The session interface of the application.
+    session_interface: t.Any = None
+
+    #: The folder with the static files of the application.
+    static_folder: str | os.PathLike[str] | None = None
+
+    #: The URL prefix the static files are served from.
+    static_url_path: str | None = None
+
+    #: The default configuration of the application.
+    default_config: t.ClassVar[dict[str, t.Any]] = {
+        "DEBUG": False,
+        "TESTING": False,
+        "PROPAGATE_EXCEPTIONS": None,
+        "SECRET_KEY": None,
+        "SECRET_KEY_FALLBACKS": None,
+        "PERMANENT_SESSION_LIFETIME": timedelta(days=31),
+        "SESSION_COOKIE_NAME": "session",
+        "SESSION_COOKIE_DOMAIN": None,
+        "SESSION_COOKIE_PATH": "/",
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SECURE": False,
+        "SESSION_COOKIE_SAMESITE": None,
+        "SESSION_COOKIE_PARTITIONED": False,
+        "SESSION_REFRESH_EACH_REQUEST": True,
+        "MAX_CONTENT_LENGTH": None,
+        "TRAP_BAD_REQUEST_ERRORS": None,
+        "TRAP_HTTP_EXCEPTIONS": False,
+        "EXPLAIN_TEMPLATE_LOADING": False,
+        "PREFERRED_URL_SCHEME": "http",
+        "TEMPLATES_AUTO_RELOAD": None,
+        "JSON_SORT_KEYS": True,
+        "JSON_AS_ASCII": True,
+    }
 
     # -- setup -----------------------------------------------------------
 
@@ -503,31 +599,7 @@ class PbootCompatMixin:
 
     def make_config(self) -> Config:
         """Create the configuration object."""
-        defaults: dict[str, t.Any] = {
-            "DEBUG": False,
-            "TESTING": False,
-            "PROPAGATE_EXCEPTIONS": None,
-            "SECRET_KEY": None,
-            "SECRET_KEY_FALLBACKS": None,
-            "PERMANENT_SESSION_LIFETIME": timedelta(days=31),
-            "SESSION_COOKIE_NAME": "session",
-            "SESSION_COOKIE_DOMAIN": None,
-            "SESSION_COOKIE_PATH": "/",
-            "SESSION_COOKIE_HTTPONLY": True,
-            "SESSION_COOKIE_SECURE": False,
-            "SESSION_COOKIE_SAMESITE": None,
-            "SESSION_COOKIE_PARTITIONED": False,
-            "SESSION_REFRESH_EACH_REQUEST": True,
-            "MAX_CONTENT_LENGTH": None,
-            "TRAP_BAD_REQUEST_ERRORS": None,
-            "TRAP_HTTP_EXCEPTIONS": False,
-            "EXPLAIN_TEMPLATE_LOADING": False,
-            "PREFERRED_URL_SCHEME": "http",
-            "TEMPLATES_AUTO_RELOAD": None,
-            "JSON_SORT_KEYS": True,
-            "JSON_AS_ASCII": True,
-        }
-        return self.config_class(self.app_root_path, defaults)
+        return self.config_class(self.app_root_path, dict(self.default_config))
 
     # -- properties ------------------------------------------------------
 
@@ -827,7 +899,59 @@ class PbootCompatMixin:
         """Handle an exception raised by user code."""
         raise e
 
+    def handle_exception(self, e: Exception) -> Response:
+        """Handle an unhandled exception.
+
+        The error is logged and re-raised, so that the server can turn it
+        into a 500 response.
+        """
+        self.log_exception(e)
+        raise e
+
+    def log_exception(self, e: Exception) -> None:
+        """Log an unhandled exception."""
+        from .ctx import _cv_app
+
+        ctx = _cv_app.get(None)
+
+        if ctx is not None and ctx.request is not None:
+            self.logger.exception(
+                "Exception on %s [%s]", ctx.request.path, ctx.request.method
+            )
+        else:
+            self.logger.exception("Unhandled exception")
+
     # -- templates -------------------------------------------------------
+
+    def add_template_filter(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register a template filter.
+
+        Alias of :meth:`template_filter`.
+        """
+        return self.template_filter(name)
+
+    def add_template_test(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
+        """Register a template test.
+
+        Alias of :meth:`template_test`.
+        """
+        return self.template_test(name)
+
+    def add_template_global(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register a template global.
+
+        Alias of :meth:`template_global`.
+        """
+        return self.template_global(name)
+
+    def query(self, rule: str, **options: t.Any) -> t.Callable[[t.Any], t.Any]:
+        """Register a route for the ``QUERY`` method."""
+        options.setdefault("methods", ["QUERY"])
+        return self.route(rule, **options)
 
     def template_filter(self, name: str | None = None) -> t.Callable[[t.Any], t.Any]:
         """Register a template filter."""
@@ -873,12 +997,53 @@ class PbootCompatMixin:
         return names
 
     @property
+    def has_static_folder(self) -> bool:
+        """Whether the application has a static folder."""
+        return bool(self.static_folder)
+
+    def get_send_file_max_age(self, filename: str | None) -> int | None:
+        """The cache lifetime of a static file, in seconds."""
+        if filename is None or not self.static_folder:
+            return None
+
+        path = os.path.join(self.app_root_path, self.static_folder, filename)
+
+        if not os.path.isfile(path):
+            return None
+
+        return int(self.config.get("SEND_FILE_MAX_AGE_DEFAULT", 43200))
+
+    def auto_find_instance_path(self) -> str:
+        """Find the instance folder, next to the package of the application."""
+        prefix = os.path.dirname(os.path.abspath(self.app_root_path))
+        return os.path.join(prefix, "instance")
+
+    @property
+    def testing(self) -> bool:
+        """Whether the application is in testing mode."""
+        return bool(self.config.get("TESTING", False))
+
+    @property
+    def asgi_app(self) -> t.Any:
+        """The ASGI application object."""
+        return self
+
+    def should_ignore_error(self, error: Exception) -> bool:
+        """Whether the given error should not be handled."""
+        return isinstance(error, HTTPException)
+
+    def async_to_sync(self, func: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        """Return a callable that runs the function, awaiting it if needed.
+
+        Alias of :meth:`ensure_sync`.
+        """
+        return self.ensure_sync(func)
+
+    @property
     def instance_path(self) -> str:
         """The path to the instance folder."""
         if not hasattr(self, "_instance_path"):
-            self._instance_path = os.path.join(
-                os.path.dirname(self.app_root_path.rstrip(os.sep)), "instance"
-            )
+            self._instance_path = self.auto_find_instance_path()
         return self._instance_path
 
     def open_resource(
@@ -947,6 +1112,15 @@ class PbootCompatMixin:
         """
         return AppContext(t.cast("Pboot", self))
 
+    def request_context(
+        self, path: str = "/", method: str = "GET", **kwargs: t.Any
+    ) -> AppContext:
+        """Create a request context.
+
+        Alias of :meth:`test_request_context`.
+        """
+        return self.test_request_context(path, method, **kwargs)
+
     def test_request_context(
         self, path: str = "/", method: str = "GET", **kwargs: t.Any
     ) -> AppContext:
@@ -1012,13 +1186,15 @@ class PbootCompatMixin:
         """Create a test client for the application."""
         from .testing import PbootClient
 
-        return PbootClient(t.cast("Pboot", self), **kwargs)
+        client_class = self.test_client_class or PbootClient
+        return client_class(t.cast("Pboot", self), **kwargs)
 
     def test_cli_runner(self, **kwargs: t.Any) -> t.Any:
         """Create a CLI runner for testing the command line interface."""
         from .testing import PbootCliRunner
 
-        return PbootCliRunner(t.cast("Pboot", self), **kwargs)
+        runner_class = self.test_cli_runner_class or PbootCliRunner
+        return runner_class(t.cast("Pboot", self), **kwargs)
 
     # -- running ---------------------------------------------------------
 

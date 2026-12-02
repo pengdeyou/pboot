@@ -144,6 +144,21 @@ def test_index():
 > 端口与主机请用 `--port` / `--host` 命令行参数指定。
 > 从 Flask 迁移请查阅 [迁移指导](docs/migration-from-flask.md)。
 
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [快速开始](docs/quickstart.md) | 5 分钟跑起一个应用 |
+| [路由](docs/routing.md) | 两种路由风格、参数、依赖注入、响应 |
+| [上下文与会话](docs/context-and-sessions.md) | 上下文、`g`、`session`、闪存、信号 |
+| [模板](docs/templates.md) | Jinja 模板与过滤器 |
+| [蓝图](docs/blueprints.md) | 蓝图与嵌套蓝图 |
+| [命令行](docs/cli.md) | `pboot run / routes / shell` |
+| [测试](docs/testing.md) | 测试客户端与 pytest 集成 |
+| [部署](docs/deployment.md) | uvicorn、多进程、代理、配置 |
+| [API 速查](docs/reference.md) | Flask 3.x → Pboot 4.x 对照表 |
+| [迁移指南](docs/migration-from-flask.md) | 从 Flask / Pboot 3.x 迁移 |
+
 ## 参与贡献
 
 问题反馈、功能建议与代码贡献都欢迎通过

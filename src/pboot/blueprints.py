@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 import typing as t
 
+from starlette.responses import Response
+
 from .routing import APIRouter
 
 if t.TYPE_CHECKING:  # pragma: no cover
@@ -64,6 +66,12 @@ class Blueprint:
         async def ping():
             return {"msg": "pong"}
     """
+
+    #: The folder with the static files of the blueprint.
+    static_folder: str | os.PathLike[str] | None = None
+
+    #: The URL prefix the static files are served from.
+    static_url_path: str | None = None
 
     def __init__(
         self,
@@ -188,6 +196,10 @@ class Blueprint:
         """Register a ``TRACE`` route."""
         return self._method_route("TRACE", path, **kwargs)
 
+    def query(self, path: str, **kwargs: t.Any) -> t.Any:
+        """Register a ``QUERY`` route."""
+        return self._method_route("QUERY", path, **kwargs)
+
     def record(
         self, func: t.Callable[[BlueprintSetupState], None]
     ) -> t.Callable[[BlueprintSetupState], None]:
@@ -250,6 +262,83 @@ class Blueprint:
             return f
 
         return decorator
+
+    def register_error_handler(
+        self, code_or_exception: int | type[Exception], f: t.Callable[..., t.Any]
+    ) -> None:
+        """Register an error handler for this blueprint."""
+        self.error_handlers[code_or_exception] = f
+
+    def endpoint(self, endpoint: str) -> t.Callable[[t.Any], t.Any]:
+        """Decorate a function to set its endpoint name."""
+
+        def decorator(f: t.Any) -> t.Any:
+            f.__pboot_endpoint__ = endpoint
+            return f
+
+        return decorator
+
+    def add_app_template_filter(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template filter."""
+        return self.app_template_filter(name)
+
+    def add_app_template_test(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template test."""
+        return self.app_template_test(name)
+
+    def add_app_template_global(
+        self, name: str | None = None
+    ) -> t.Callable[[t.Any], t.Any]:
+        """Register an app-wide template global."""
+        return self.app_template_global(name)
+
+    def make_setup_state(
+        self, app: Pboot, options: dict[str, t.Any]
+    ) -> BlueprintSetupState:
+        """Create the setup state used while registering the blueprint."""
+        return BlueprintSetupState(self, app, options)
+
+    @property
+    def has_static_folder(self) -> bool:
+        """Whether the blueprint has a static folder."""
+        return bool(self.static_folder)
+
+    def get_send_file_max_age(self, filename: str | None) -> int | None:
+        """The cache lifetime of a static file, in seconds."""
+        if filename is None or not self.static_folder:
+            return None
+
+        path = os.path.join(self.root_path or "", self.static_folder, filename)
+
+        if not os.path.isfile(path):
+            return None
+
+        return 43200
+
+    def open_resource(
+        self, resource: str, mode: str = "rb", encoding: str | None = None
+    ) -> t.IO[t.Any]:
+        """Open a file from the blueprint's folder."""
+        path = os.path.join(self.root_path or "", resource)
+
+        if "b" in mode:
+            return open(path, mode)
+
+        return open(path, mode, encoding=encoding)
+
+    def send_static_file(self, filename: str) -> Response:
+        """Send a file from the blueprint's static folder."""
+        from starlette.responses import FileResponse
+
+        if not self.static_folder:
+            raise RuntimeError("No static folder is configured.")
+
+        path = os.path.join(self.root_path or "", self.static_folder, filename)
+        return FileResponse(path)
 
     # -- app wide hooks --------------------------------------------------
 
