@@ -18,6 +18,28 @@ Pboot 是一个基于 **FastAPI + Starlette + Pydantic** 的 ASGI Web 框架，
 | [API 速查](reference.md) | Flask 3.x → Pboot 4.x API 对照表 |
 | [从 Flask 迁移](migration-from-flask.md) | 迁移指南与差异清单 |
 
+## 本地阅读
+
+文档用 mkdocs 组织，在仓库根目录执行：
+
+```console
+$ uv sync --group docs
+$ uv run --group docs mkdocs serve
+```
+
+浏览器打开 <http://127.0.0.1:8000/> 即可。
+
+## 本地阅读
+
+文档用 mkdocs 组织，在仓库根目录执行：
+
+```console
+$ uv sync --group docs
+$ uv run --group docs mkdocs serve
+```
+
+浏览器打开 <http://127.0.0.1:8000/> 即可。
+
 ## 设计理念
 
 1. **异步优先**。视图函数写 `async def`，请求体用 `await request.form()` 读取。

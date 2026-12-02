@@ -176,6 +176,13 @@ $ python tools/flask2pboot.py --apply myproject/  # 写入
 
 ## 文档
 
+文档源码在 `docs/`，可以用 mkdocs 起一个本地站点：
+
+```console
+$ uv sync --group docs
+$ uv run --group docs mkdocs serve
+```
+
 | 文档 | 内容 |
 | --- | --- |
 | [快速开始](docs/quickstart.md) | 5 分钟跑起一个应用 |

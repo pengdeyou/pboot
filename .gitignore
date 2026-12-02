@@ -6,6 +6,7 @@ dist/
 htmlcov/
 .tox/
 docs/_build/
+site/
 .DS_Store
 .workbuddy/
 .venv/

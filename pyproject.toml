@@ -113,6 +113,10 @@ pre-commit = [
     "pre-commit",
     "pre-commit-uv",
 ]
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+]
 
 [tool.uv]
 default-groups = ["dev", "tests", "typing"]
