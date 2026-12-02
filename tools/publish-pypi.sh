@@ -29,6 +29,9 @@ fi
 
 PACKAGE_DIR="${PBOOT_PACKAGE_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 
+echo ">>> 校验分类器"
+python3 tools/check-classifiers.py
+
 echo ">>> 检查 twine"
 python3 -m pip install --quiet --upgrade twine build
 

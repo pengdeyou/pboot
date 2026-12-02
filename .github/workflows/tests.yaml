@@ -36,5 +36,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Install the project
         run: uv sync --all-extras --all-groups
+      - name: Check the PyPI classifiers
+        run: uv run python tools/check-classifiers.py
       - name: Run the tests
         run: uv run pytest -q
