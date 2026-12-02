@@ -37,18 +37,18 @@ def main() -> int:
     try:
         valid = fetch_classifiers()
     except OSError as e:
-        print(f"!! 无法获取分类器列表: {e}")
+        print(f"ERROR: cannot fetch the classifier list: {e}")
         return 2
 
     invalid = [c for c in classifiers if c not in valid]
 
     if invalid:
-        print("!! 以下分类器不被 PyPI 接受:")
+        print("ERROR: these classifiers are not accepted by PyPI:")
         for c in invalid:
             print(f"   - {c}")
         return 1
 
-    print(f"✅ {len(classifiers)} 个分类器全部有效")
+    print(f"OK: all {len(classifiers)} classifiers are valid")
     return 0
 
 
