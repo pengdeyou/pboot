@@ -1,3 +1,43 @@
+Version 4.1.0
+-------------
+
+Released 2026-12-03
+
+-   Add a full example application under ``examples/blog/``, showing
+    blueprints, sessions, templates, static files, form uploads, SSE,
+    WebSocket and a JSON API in one application. The example is covered
+    by a test module, so it cannot rot.
+
+-   Add ``tools/flask2pboot.py``, a migration tool that rewrites Flask
+    applications to Pboot: imports, ``Flask`` to ``Pboot``, request body
+    access and the ``async def`` conversion. The rewrite is based on AST
+    positions, so comments and formatting are preserved. APIs without a
+    Pboot equivalent are reported instead of being rewritten.
+
+-   ``url_for("static", filename="style.css")`` now works like in Flask
+    and returns ``/static/style.css``.
+
+-   ``send_file`` now accepts a file-like object, which makes it
+    possible to export data that is generated on the fly, and serves
+    files inline by default instead of always as an attachment.
+
+-   Uploaded files are closed at the end of the request, so temporary
+    files are no longer leaked.
+
+-   ``request.files()`` no longer raises a ``NameError``.
+
+-   ``Pboot`` accepts the ``template_folder``, ``static_folder`` and
+    ``static_url_path`` arguments, like Flask does.
+
+-   ``app.register_blueprint()`` accepts a FastAPI-style ``APIRouter``.
+
+-   The command line interface adds the current working directory to the
+    module search path, so ``pboot --app app run`` finds ``app.py`` in
+    the current directory.
+
+-   ``EventSourceResponse`` and ``ServerSentEvent`` are exported from the
+    top level package.
+
 Version 4.0.5
 -------------
 

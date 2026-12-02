@@ -78,6 +78,19 @@ def prepare_import(path: str) -> str:
     return path
 
 
+def ensure_cwd_importable() -> None:
+    """Make the current working directory importable.
+
+    Console scripts do not add the working directory to ``sys.path``,
+    so ``pboot --app app run`` would not find ``app.py`` in the current
+    directory. Flask does the same, and the expectation is the same.
+    """
+    cwd = os.getcwd()
+
+    if cwd not in sys.path:
+        sys.path.insert(0, cwd)
+
+
 def find_app_attribute(module: t.Any) -> str:
     """Find the name of the application attribute in the given module."""
     from .app import Pboot
@@ -107,6 +120,8 @@ def resolve_import_string(import_string: str) -> tuple[str, bool]:
     """
     from .app import Pboot
 
+    ensure_cwd_importable()
+
     module_name, _, attr_name = import_string.partition(":")
 
     if attr_name:
@@ -122,6 +137,8 @@ def resolve_import_string(import_string: str) -> tuple[str, bool]:
 
 def load_app(import_string: str) -> Pboot:
     """Load the application from the given import string."""
+    ensure_cwd_importable()
+
     import_string = prepare_import(import_string)
 
     module_name, _, attr_name = import_string.partition(":")

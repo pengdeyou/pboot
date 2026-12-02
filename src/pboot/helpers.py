@@ -6,6 +6,7 @@ import os
 import typing as t
 from urllib.parse import quote
 
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.responses import (
     FileResponse,
@@ -219,27 +220,75 @@ def _prepare_send_file_kwargs(**kwargs: t.Any) -> dict[str, t.Any]:
     return kwargs
 
 
+def _content_disposition(filename: str, disposition_type: str) -> str:
+    """Build a ``Content-Disposition`` header value."""
+    quoted = quote(filename)
+
+    if quoted != filename:
+        return f"{disposition_type}; filename*=utf-8''{quoted}"
+
+    return f'{disposition_type}; filename="{filename}"'
+
+
+def _iter_file(file: t.IO[t.Any], chunk_size: int = 64 * 1024) -> t.Iterator[bytes]:
+    """Read a file-like object in chunks."""
+    while True:
+        chunk = file.read(chunk_size)
+
+        if not chunk:
+            break
+
+        if isinstance(chunk, str):
+            chunk = chunk.encode("utf-8")
+
+        yield chunk
+
+
 def send_file(
-    path: str | os.PathLike[str],
+    path: str | os.PathLike[str] | t.IO[t.Any],
     mimetype: str | None = None,
     as_attachment: bool = False,
     download_name: str | None = None,
     **kwargs: t.Any,
-) -> FileResponse:
+) -> Response:
     """Send the contents of a file to the client.
 
-    The first argument can be a file path or a file-like object.
+    The first argument can be a file path or a file-like object. File-like
+    objects are streamed back to the client, which makes it possible to
+    export data that is generated on the fly.
     """
     filename = download_name
 
     if filename is None and isinstance(path, (str, os.PathLike)):
         filename = os.path.basename(os.fspath(path))
 
-    if filename is not None and as_attachment:
-        kwargs.setdefault("content_disposition_type", "attachment")
-
     if mimetype is not None:
         kwargs["media_type"] = mimetype
+
+    disposition_type = "attachment" if as_attachment else "inline"
+
+    if not isinstance(path, (str, os.PathLike)):
+        # A file-like object, stream it back to the client.
+        headers = MutableHeaders(kwargs.pop("headers", None) or {})
+
+        if filename is not None:
+            headers.setdefault(
+                "content-disposition", _content_disposition(filename, disposition_type)
+            )
+
+        kwargs.pop("content_disposition_type", None)
+        status_code = kwargs.pop("status_code", 200)
+        background = kwargs.pop("background", None)
+
+        return StreamingResponse(
+            _iter_file(path),
+            status_code=status_code,
+            headers=headers,
+            media_type=mimetype,
+            background=background,
+        )
+
+    kwargs.setdefault("content_disposition_type", disposition_type)
 
     return FileResponse(path, filename=filename, **kwargs)
 
@@ -251,7 +300,7 @@ def send_from_directory(
     as_attachment: bool = False,
     download_name: str | None = None,
     **kwargs: t.Any,
-) -> FileResponse:
+) -> Response:
     """Send a file from within a directory using :func:`send_file`."""
     filename = download_name
 

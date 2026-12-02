@@ -897,6 +897,27 @@ class Pboot(PbootCompatMixin, Starlette):
                 "with `max_part_size`. Each omitted setting inherits its default."
             ),
         ] = None,
+        template_folder: Annotated[
+            str | os.PathLike[str] | None,
+            Doc(
+                "The folder with the templates of the application, relative to the "
+                "root path of the application. Defaults to `templates`."
+            ),
+        ] = None,
+        static_folder: Annotated[
+            str | os.PathLike[str] | None,
+            Doc(
+                "The folder with the static files of the application, relative to "
+                "the root path of the application. Defaults to `static`."
+            ),
+        ] = None,
+        static_url_path: Annotated[
+            str | None,
+            Doc(
+                "The URL prefix the static files are served from. "
+                "Defaults to `/static`."
+            ),
+        ] = None,
     ) -> None:
         self.import_name = import_name
         self.max_body_size = max_body_size
@@ -1062,7 +1083,11 @@ class Pboot(PbootCompatMixin, Starlette):
         )
         self.middleware_stack: ASGIApp | None = None
         self.setup()
-        self._init_compat()
+        self._init_compat(
+            template_folder=template_folder,
+            static_folder=static_folder,
+            static_url_path=static_url_path,
+        )
 
     def build_middleware_stack(self) -> ASGIApp:
         # Duplicate/override from Starlette to add AsyncExitStackMiddleware

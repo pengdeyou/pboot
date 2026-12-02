@@ -186,11 +186,36 @@ def test_url_for_with_values(app):
     assert app.url_for("show", user_id=3) == "/users/3"
 
 
+def test_url_for_static_file(app, tmp_dir):
+    from starlette.staticfiles import StaticFiles
+
+    (tmp_dir / "style.css").write_text("body {}", encoding="utf-8")
+    app.mount("/static", StaticFiles(directory=str(tmp_dir)), name="static")
+
+    assert app.url_for("static", filename="style.css") == "/static/style.css"
+
+
 def test_url_for_unknown_endpoint(app):
     from pboot.helpers import BuildError
 
     with pytest.raises(BuildError):
         app.url_for("does-not-exist")
+
+
+def test_uploaded_files_are_closed_after_the_request(app, client):
+    captured = {}
+
+    @app.route("/upload", methods=["POST"])
+    async def upload():
+        from pboot import request
+
+        form = await request.form()
+        captured["file"] = form["file"].file
+        return "ok"
+
+    resp = client.post("/upload", files={"file": ("a.txt", b"hello", "text/plain")})
+    assert resp.status_code == 200
+    assert captured["file"].closed
 
 
 def test_404(app, client):

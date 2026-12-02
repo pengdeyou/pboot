@@ -30,6 +30,7 @@ $ pboot run
 - **依赖注入**：`Depends()` / `Security()` 组合式依赖
 - **Flask 风格兼容**：应用上下文、请求上下文、`g`、`session`、蓝图、模板、信号、CLI、测试客户端
 - **完备**：内置路由、模板、会话、蓝图、信号、测试客户端与 CLI
+- **可迁移**：内置 `flask2pboot` 改写工具，把 Flask 项目批量改成 Pboot
 
 ## 安装
 
@@ -133,6 +134,35 @@ def test_index():
     assert resp.data == b"ok"
 ```
 
+## 示例
+
+`examples/` 目录下有三个可以直接运行的例子：
+
+| 例子 | 内容 |
+| --- | --- |
+| [basic](examples/basic/app.py) | 两种路由风格各写一个 |
+| [api](examples/api/app.py) | 类型校验、依赖注入与 Pydantic 模型 |
+| [templates](examples/templates/app.py) | 模板、会话与消息闪存 |
+| [blog](examples/blog/app.py) | 完整应用：蓝图、登录、表单上传、静态文件、SSE、WebSocket、JSON 接口 |
+
+```console
+$ pboot --app examples.blog.app:app run --port 8000
+```
+
+## 从 Flask 迁移
+
+仓库自带改写工具，把机械改动批量做掉：
+
+```console
+$ python tools/flask2pboot.py myproject/          # 只报告
+$ python tools/flask2pboot.py --diff myproject/   # 看 diff
+$ python tools/flask2pboot.py --apply myproject/  # 写入
+```
+
+它会把 `import flask` 改成 `import pboot`、`Flask` 改成 `Pboot`、
+`request.form` 改成 `await request.form()`，并把相关函数改成 `async def`，
+注释和排版都会保留。
+
 ## 环境变量
 
 | 变量 | 说明 |
@@ -142,7 +172,7 @@ def test_index():
 | `PBOOT_SKIP_DOTENV` | 跳过 `.pbootenv` / `.env` 加载 |
 
 > 端口与主机请用 `--port` / `--host` 命令行参数指定。
-> 从 Flask 迁移请查阅 [迁移指导](docs/migration-from-flask.md)。
+> 从 Flask 迁移请查阅 [迁移指南](docs/migration-from-flask.md)。
 
 ## 文档
 

@@ -61,6 +61,8 @@ from .signals import request_finished as request_finished
 from .signals import request_started as request_started
 from .signals import request_tearing_down as request_tearing_down
 from .signals import template_rendered as template_rendered
+from .sse import EventSourceResponse as EventSourceResponse
+from .sse import ServerSentEvent as ServerSentEvent
 from .templating import Jinja2Templates as Jinja2Templates
 from .templating import render_template as render_template
 from .templating import render_template_string as render_template_string

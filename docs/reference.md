@@ -10,6 +10,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | API | 说明 |
 | --- | --- |
 | `Pboot(import_name, **kwargs)` | 创建应用，`import_name` 用于定位模板与静态目录 |
+| `Pboot(..., template_folder=..., static_folder=..., static_url_path=...)` | 指定模板目录与静态目录（Flask 风格） |
 | `app.config` | 配置字典，支持 `from_envvar` / `from_prefixed_env` / `from_pyfile` / `from_object` / `from_file` / `from_mapping` / `get_namespace` |
 | `app.config_class` | 配置类，默认 `pboot.Config` |
 | `app.default_config` | 默认配置项，可被子类覆盖 |
@@ -49,7 +50,8 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 
 | API | 说明 |
 | --- | --- |
-| `app.register_blueprint(bp, **options)` | 注册蓝图 |
+| `app.register_blueprint(bp, **options)` | 注册蓝图，也可以传 `APIRouter` |
+| `app.include_router(router, **kwargs)` | 挂载 FastAPI 风格的路由 |
 | `app.iter_blueprints()` | 遍历已注册蓝图 |
 
 ### 模板
@@ -175,7 +177,26 @@ from pboot import (
     Depends, HTTPException, BackgroundTasks, UploadFile,
     Body, Cookie, File, Form, Header, Path, Query, Security,
     Request, Response, View, MethodView, Jinja2Templates,
+    EventSourceResponse, ServerSentEvent,
 )
 ```
 
 信号在 `pboot.signals` 下，类型别名在 `pboot.typing` 下。
+
+## SSE 与 WebSocket
+
+```python
+from pboot import EventSourceResponse, ServerSentEvent, WebSocket
+
+@app.get("/events", response_class=EventSourceResponse)
+async def events():
+    yield ServerSentEvent(data={"count": 3})
+
+@app.websocket("/ws")
+async def ws(websocket: WebSocket):
+    await websocket.accept()
+    await websocket.send_text("hello")
+```
+
+`ServerSentEvent` 支持 `data` / `event` / `id` / `retry` 四个字段，
+`yield` 普通对象（dict、模型）也可以，会自动 JSON 序列化。

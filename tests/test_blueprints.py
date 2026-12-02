@@ -229,3 +229,20 @@ def test_blueprint_url_for_flask_style(app):
     app.register_blueprint(bp)
 
     assert app.url_for("api.hello", name="x") == "/api/hello/x"
+
+
+def test_register_blueprint_accepts_api_router(app, client):
+    from pboot import APIRouter
+
+    router = APIRouter(prefix="/api")
+
+    @router.get("/ping")
+    async def ping():
+        return {"msg": "pong"}
+
+    app.register_blueprint(router)
+
+    resp = client.get("/api/ping")
+    assert resp.status_code == 200
+    assert resp.json() == {"msg": "pong"}
+    assert app.url_for("ping") == "/api/ping"

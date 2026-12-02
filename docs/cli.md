@@ -28,6 +28,9 @@ $ pboot run
 | `myapp:app` | 模块 `myapp` 里名为 `app` 的对象 |
 | `myapp:create_app` | 模块 `myapp` 里的工厂函数 |
 
+当前工作目录会自动加入模块搜索路径，所以在项目根目录里直接写
+`pboot --app app run` 就能加载同目录下的 `app.py`。
+
 ## run
 
 ```console

@@ -327,6 +327,9 @@ class PbootContextMiddleware:
             appcontext_tearing_down.send(app, exc=exc)
             request_finished.send(app)
             ctx.pop()
+            # Close the uploaded files of forms that were parsed by a
+            # Flask-style view, so that temporary files are not leaked.
+            await request.close()
 
     async def _run_after_request(
         self, app: Pboot, ctx: AppContext, message: Message
@@ -534,7 +537,12 @@ class PbootCompatMixin:
 
     # -- setup -----------------------------------------------------------
 
-    def _init_compat(self) -> None:
+    def _init_compat(
+        self,
+        template_folder: str | os.PathLike[str] | None = None,
+        static_folder: str | os.PathLike[str] | None = None,
+        static_url_path: str | None = None,
+    ) -> None:
         self.app_root_path = self._find_app_root_path()
         self.config = self.make_config()
         self.json: JSONProvider = self.json_provider_class(t.cast("Pboot", self))
@@ -558,9 +566,11 @@ class PbootCompatMixin:
         self._error_handlers_by_code: dict[int, t.Callable[..., t.Any]] = {}
         self._jinja_env: Environment | None = None
 
-        self.template_folder = "templates"
-        self.static_folder = "static"
-        self.static_url_path = "/static"
+        self.template_folder = (
+            "templates" if template_folder is None else template_folder
+        )
+        self.static_folder = "static" if static_folder is None else static_folder
+        self.static_url_path = "/static" if static_url_path is None else static_url_path
 
         self.router.route_class = PbootAPIRoute
         self.add_middleware(PbootContextMiddleware)
@@ -781,7 +791,12 @@ class PbootCompatMixin:
         return decorator
 
     def url_for(self, endpoint: str, **values: t.Any) -> str:
-        """Return the URL for the given endpoint."""
+        """Return the URL for the given endpoint.
+
+        In addition to the Starlette behaviour, the Flask-style
+        ``url_for("static", filename="style.css")`` is supported: mounted
+        static folders are served under their mount path.
+        """
         from starlette.routing import NoMatchFound
 
         from .helpers import BuildError
@@ -798,11 +813,40 @@ class PbootCompatMixin:
         try:
             url = self.url_path_for(endpoint, **values)
         except NoMatchFound:
+            static_url = self._static_url_for(endpoint, values)
+            if static_url is not None:
+                return static_url
             raise BuildError(
                 endpoint, values, f"No endpoint named {endpoint!r}."
             ) from None
 
         return str(url)
+
+    def _static_url_for(self, endpoint: str, values: dict[str, t.Any]) -> str | None:
+        """Return the URL of a file in a mounted static folder.
+
+        Flask serves static files through a ``/<path:filename>`` rule, so
+        ``url_for("static", filename="style.css")`` returns
+        ``/static/style.css``. Starlette mounts static folders as a
+        sub-application instead, so the URL is built by hand here.
+        """
+        from urllib.parse import quote
+
+        from starlette.routing import Mount
+
+        filename = values.get("filename")
+        if not filename:
+            return None
+
+        for route in self.router.routes:
+            if not isinstance(route, Mount) or route.name != endpoint:
+                continue
+
+            path = route.path.rstrip("/")
+            name = str(filename).lstrip("/")
+            return f"{path}/{quote(name)}"
+
+        return None
 
     def make_response(self, rv: t.Any) -> Response:
         """Convert the return value of a view into a response object."""
@@ -1094,8 +1138,20 @@ class PbootCompatMixin:
 
     # -- blueprints ------------------------------------------------------
 
-    def register_blueprint(self, blueprint: Blueprint, **options: t.Any) -> None:
-        """Register a blueprint on the application."""
+    def register_blueprint(
+        self, blueprint: Blueprint | APIRouter, **options: t.Any
+    ) -> None:
+        """Register a blueprint on the application.
+
+        A FastAPI-style :class:`~pboot.routing.APIRouter` is accepted as
+        well, and is then included with :meth:`include_router`.
+        """
+        if isinstance(blueprint, APIRouter):
+            # The prefix of an APIRouter is already part of its routes.
+            prefix = options.pop("url_prefix", None) or ""
+            t.cast("Pboot", self).include_router(blueprint, prefix=prefix, **options)
+            return
+
         blueprint.register(t.cast("Pboot", self), options)
 
     def iter_blueprints(self) -> t.ValuesView[Blueprint]:

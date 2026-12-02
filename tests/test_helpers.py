@@ -114,6 +114,40 @@ def test_send_file(app):
     rv = send_file(path)
     assert rv.status_code == 200
     assert rv.headers["content-type"].startswith("text/plain")
+    # Flask serves files inline unless "as_attachment" is used.
+    assert rv.headers["content-disposition"].startswith("inline")
+    assert "file.txt" in rv.headers["content-disposition"]
+
+
+def test_send_file_as_attachment(app):
+    tmp_path = pathlib.Path(tempfile.mkdtemp())
+    path = tmp_path / "file.txt"
+    path.write_text("content", encoding="utf-8")
+
+    rv = send_file(path, as_attachment=True)
+    assert rv.headers["content-disposition"].startswith("attachment")
+
+
+def test_send_file_with_file_object(app, client):
+    import io
+
+    buffer = io.StringIO("a,b\n1,2\n")
+
+    @app.route("/export")
+    async def export():
+        return send_file(
+            buffer,
+            mimetype="text/csv",
+            as_attachment=True,
+            download_name="data.csv",
+        )
+
+    resp = client.get("/export")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/csv")
+    assert "attachment" in resp.headers["content-disposition"]
+    assert "data.csv" in resp.headers["content-disposition"]
+    assert resp.text == "a,b\n1,2\n"
 
 
 def test_send_from_directory(app):

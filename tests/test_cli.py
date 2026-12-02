@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 from click.testing import CliRunner
 
@@ -139,3 +141,24 @@ def test_find_app_attribute(app_module):
 
     module = importlib.import_module(app_module)
     assert find_app_attribute(module) == "app"
+
+
+def test_cli_loads_app_from_current_directory(tmp_dir, monkeypatch):
+    """``pboot --app app run`` 要能加载当前目录下的 app.py。"""
+    (tmp_dir / "app.py").write_text(
+        "from pboot import Pboot\n\n"
+        "app = Pboot(__name__)\n\n"
+        "@app.route('/')\n"
+        "async def index():\n"
+        "    return 'index'\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.chdir(tmp_dir)
+    monkeypatch.delitem(sys.modules, "app", raising=False)
+
+    runner = CliRunner()
+    result = runner.invoke(cli, ["--app", "app:app", "routes"])
+
+    assert result.exit_code == 0, result.output
+    assert "/ " in result.output or "index" in result.output

@@ -3,6 +3,30 @@
 Pboot 4.0 将框架内核从 Flask（WSGI）整体替换为 FastAPI（ASGI），
 同时保留了 Pboot 3.x 的 Flask 风格 API。本文档说明两代 API 的差异与迁移方式。
 
+## 自动迁移工具
+
+仓库里带了一个改写工具 `tools/flask2pboot.py`，可以先把大部分机械改动做掉：
+
+```console
+$ python tools/flask2pboot.py myproject/            # 只报告，不改文件
+$ python tools/flask2pboot.py --diff myproject/     # 打印 diff
+$ python tools/flask2pboot.py --apply myproject/    # 真正写入
+```
+
+它会做三件事：
+
+| 改写 | 例子 |
+| --- | --- |
+| import | `import flask` → `import pboot`，`from flask import Flask` → `from pboot import Pboot` |
+| 请求体读取 | `request.form` → `await request.form()`，`request.get_json()` → `await request.json()` |
+| 异步化 | 含有 `await` 的函数自动改成 `async def` |
+
+改写基于 AST 定位 + 按位置替换文本，**注释和排版都会保留**。
+凡是 Pboot 没有对应实现的 API（例如 `flask.escape`、`app.url_map`），
+工具会单独列出来提醒手工处理，不会乱改。
+
+工具改完不代表可以直接上线，仍要跑一遍测试。
+
 ## 核心变化
 
 | 方面 | Pboot 3.x | Pboot 4.x |
@@ -34,6 +58,17 @@ app = Pboot(__name__)
 
 ```python
 app = Pboot(__name__, debug=True, title="我的 API", version="1.0.0")
+```
+
+模板目录、静态目录也可以在创建时指定（和 Flask 的写法一致）：
+
+```python
+app = Pboot(
+    __name__,
+    template_folder="templates",
+    static_folder="static",
+    static_url_path="/static",
+)
 ```
 
 ## 路由：两套风格并存
@@ -139,6 +174,14 @@ def test_index():
 测试客户端保留了 Flask 风格的 `.data`、`.status_code`、`.headers`、`.json()`，
 底层由 Starlette 的 `TestClient`（httpx）实现。
 
+一个容易踩的差别：**测试客户端默认会跟随重定向**（和 Flask 相反）。
+想看真实的 302/303，加 `follow_redirects=False`：
+
+```python
+resp = client.get("/login", follow_redirects=False)
+assert resp.status_code == 303
+```
+
 ## 命令行
 
 ```console
@@ -151,9 +194,14 @@ $ pboot --app myapp shell
 
 ## 需要注意的差异清单
 
-1. **请求体异步读取**：`await request.form()` / `await request.json()`。
+1. **请求体异步读取**：`await request.form()` / `await request.json()` /
+   `await request.files()` / `await request.values()`。
 2. **`request.values` 是方法**：`await request.values()`。
-3. **静态目录**：默认挂载在 `/static`，需要 `static` 目录存在于应用根目录。
+3. **静态目录**：默认挂载在 `/static`，需要 `static` 目录存在于应用根目录；
+   `url_for("static", filename="style.css")` 与 Flask 一致，返回 `/static/style.css`。
 4. **同步视图函数仍可用**，但会在线程池中执行，不要在里面做阻塞的异步操作。
 5. **中间件**：使用 FastAPI/Starlette 的 `app.middleware("http")` 写法。
 6. **`app.root_path`** 保持 ASGI 语义（挂载路径），应用所在目录请用 `app.app_root_path`。
+7. **`send_file` 默认是内联展示**（Flask 语义），要下载请传 `as_attachment=True`；
+   第一个参数也可以是文件对象，用于把实时生成的数据导出成 CSV 之类的文件。
+8. **上传的文件在请求结束时会被关闭**，不需要自己 `close()`。

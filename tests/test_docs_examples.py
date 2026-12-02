@@ -658,3 +658,54 @@ def test_reference_blueprint_surface(app):
 
     missing = [n for n in names if not hasattr(bp, n)]
     assert not missing, f"缺少蓝图兼容 API: {missing}"
+
+
+def test_sse_example(app, client):
+    """docs/reference.md 的 SSE 与 WebSocket 示例。"""
+    from pboot import EventSourceResponse, ServerSentEvent
+
+    @app.get("/events", response_class=EventSourceResponse)
+    async def events():
+        yield ServerSentEvent(data={"count": 3})
+
+    resp = client.get("/events")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("text/event-stream")
+    assert '"count":3' in resp.text.replace(" ", "")
+
+
+def test_template_and_static_folder_arguments(tmp_dir):
+    """docs/migration-from-flask.md 的构造参数示例。"""
+    from pboot import Pboot
+
+    (tmp_dir / "templates").mkdir()
+    (tmp_dir / "templates" / "hi.html").write_text("hi {{ name }}", encoding="utf-8")
+    (tmp_dir / "static").mkdir()
+    (tmp_dir / "static" / "a.css").write_text("body{}", encoding="utf-8")
+
+    application = Pboot(
+        "pboot_docs_example",
+        template_folder=str(tmp_dir / "templates"),
+        static_folder=str(tmp_dir / "static"),
+        static_url_path="/assets",
+    )
+
+    assert application.template_folder == str(tmp_dir / "templates")
+    assert application.static_folder == str(tmp_dir / "static")
+    assert application.static_url_path == "/assets"
+    assert application.url_for("static", filename="a.css") == "/assets/a.css"
+
+
+def test_register_blueprint_with_api_router(app, client):
+    """docs/reference.md 的 register_blueprint 接受 APIRouter。"""
+    from pboot import APIRouter
+
+    router = APIRouter(prefix="/api")
+
+    @router.get("/ping")
+    async def ping():
+        return {"msg": "pong"}
+
+    app.register_blueprint(router)
+
+    assert client.get("/api/ping").json() == {"msg": "pong"}
