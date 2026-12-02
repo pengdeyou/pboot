@@ -401,6 +401,18 @@ class Blueprint:
             app.register_error_handler(code_or_exception, f)
 
         if self.router.routes:
+            # 端点名与 Flask 保持一致, 形如 "蓝图名.视图名"。
+            if not hasattr(self, "_original_route_names"):
+                self._original_route_names = {
+                    id(route): t.cast("t.Any", route).name
+                    for route in self.router.routes
+                }
+
+            for route in self.router.routes:
+                named = t.cast("t.Any", route)
+                original = self._original_route_names.get(id(route), named.name)
+                named.name = f"{full_name}.{original}"
+
             app.include_router(self.router, prefix=self.url_prefix or "")
 
         app.blueprints[full_name] = self

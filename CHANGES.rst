@@ -1,3 +1,13 @@
+Version 4.0.2
+-------------
+
+Released 2026-12-02
+
+-   Fix the endpoint names of the FastAPI style routes registered on a
+    blueprint. They are now prefixed with the blueprint name, so that
+    ``url_for("api.item")`` works the same way as for the Flask style
+    routes.
+
 Version 4.0.1
 -------------
 

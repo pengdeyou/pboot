@@ -205,3 +205,27 @@ def test_blueprint_method_decorators(app, client):
 
     assert client.post("/create").json() == {"created": True}
     assert client.delete("/remove").json() == {"removed": True}
+
+
+def test_blueprint_url_for_fastapi_style(app):
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.get("/items/{item_id}")
+    async def item(item_id: int):
+        return {"id": item_id}
+
+    app.register_blueprint(bp)
+
+    assert app.url_for("api.item", item_id=3) == "/api/items/3"
+
+
+def test_blueprint_url_for_flask_style(app):
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.route("/hello/<name>")
+    async def hello(name):
+        return name
+
+    app.register_blueprint(bp)
+
+    assert app.url_for("api.hello", name="x") == "/api/hello/x"
