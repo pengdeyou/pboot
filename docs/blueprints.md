@@ -109,6 +109,19 @@ bp = Blueprint(
 
 蓝图里的模板优先在蓝图自己的模板目录里查找。
 
+带 `static_folder` 的蓝图会自动挂载静态文件，路径是
+`{url_prefix}/{static_url_path}/<文件名>`，端点名是 `蓝图名.static`：
+
+```python
+bp = Blueprint("cdn", __name__, static_folder="assets")
+app.register_blueprint(bp, url_prefix="/assets")
+
+# 访问 /assets/assets/logo.png
+# url_for("cdn.static", filename="logo.png")
+```
+
+`static_url_path` 不填时，默认取静态目录名（这里是 `assets`）。
+
 ## 延迟注册
 
 蓝图可以先定义，注册到应用时再执行函数：

@@ -846,6 +846,13 @@ class PbootCompatMixin:
             name = str(filename).lstrip("/")
             return f"{path}/{quote(name)}"
 
+        if endpoint == "static" and self.static_folder and self.static_url_path:
+            # The static folder is not mounted (for example because the
+            # directory does not exist yet), but the URL is still known.
+            path = self.static_url_path.rstrip("/")
+            name = str(filename).lstrip("/")
+            return f"{path}/{quote(name)}"
+
         return None
 
     def make_response(self, rv: t.Any) -> Response:

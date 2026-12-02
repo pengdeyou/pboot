@@ -1,3 +1,17 @@
+Version 4.1.1
+-------------
+
+Released 2026-12-03
+
+-   A blueprint with a ``static_folder`` now serves its files, the same
+    way Flask does: the files are available under
+    ``{url_prefix}/{static_url_path}/<filename>`` and the endpoint is
+    named ``{blueprint}.static``.
+
+-   ``url_for("static", filename="...")`` now also works when the static
+    folder is not mounted, for example when the directory does not exist
+    yet.
+
 Version 4.1.0
 -------------
 

@@ -142,7 +142,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `bp.app_errorhandler(code_or_exception)` | 应用级错误处理 |
 | `bp.record(func)` / `bp.record_once(func)` | 延迟注册 |
 | `bp.register_blueprint(bp, **options)` | 嵌套蓝图 |
-| `bp.template_folder` / `static_folder` / `static_url_path` | 目录配置 |
+| `bp.template_folder` / `static_folder` / `static_url_path` | 目录配置；带 `static_folder` 的蓝图会自动挂载静态文件 |
 | `bp.open_resource(resource)` / `send_static_file(filename)` | 资源读取 |
 
 ## 已移除的 API

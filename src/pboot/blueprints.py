@@ -70,8 +70,9 @@ class Blueprint:
     #: The folder with the static files of the blueprint.
     static_folder: str | os.PathLike[str] | None = None
 
-    #: The URL prefix the static files are served from.
-    static_url_path: str | None = None
+    #: The URL prefix the static files are served from. It is derived from
+    #: the static folder when it is not configured.
+    _static_url_path: str | None = None
 
     def __init__(
         self,
@@ -86,7 +87,9 @@ class Blueprint:
         self.name = name
         self.import_name = import_name
         self.static_folder = static_folder
-        self.static_url_path = static_url_path
+        self._static_url_path = (
+            static_url_path.rstrip("/") if static_url_path is not None else None
+        )
         self.template_folder = template_folder
         self.url_prefix = url_prefix
         self.root_path = root_path
@@ -307,6 +310,29 @@ class Blueprint:
         """Whether the blueprint has a static folder."""
         return bool(self.static_folder)
 
+    @property
+    def static_url_path(self) -> str | None:
+        """The URL prefix the static files are served from.
+
+        When it is not configured, it is derived from the name of the
+        static folder, the same way Flask does it.
+        """
+        if self._static_url_path is not None:
+            return self._static_url_path
+
+        if self.static_folder is not None:
+            basename = os.path.basename(os.fspath(self.static_folder))
+            return f"/{basename}".rstrip("/")
+
+        return None
+
+    @static_url_path.setter
+    def static_url_path(self, value: str | None) -> None:
+        if value is not None:
+            value = value.rstrip("/")
+
+        self._static_url_path = value
+
     def get_send_file_max_age(self, filename: str | None) -> int | None:
         """The cache lifetime of a static file, in seconds."""
         if filename is None or not self.static_folder:
@@ -467,6 +493,16 @@ class Blueprint:
 
         for func, _options in self.deferred_functions:
             func(state)
+
+        if self.has_static_folder:
+            # Flask 会把蓝图的静态目录挂到 {url_prefix}/{static_url_path}/<filename>，
+            # 端点名是 "蓝图名.static"。
+            static_url_path = self.static_url_path or "/static"
+            state.add_url_rule(
+                f"{static_url_path}/<path:filename>",
+                endpoint="static",
+                view_func=self.send_static_file,
+            )
 
         app.before_request_funcs.setdefault(full_name, []).extend(
             self.before_request_funcs

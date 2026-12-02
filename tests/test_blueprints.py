@@ -246,3 +246,25 @@ def test_register_blueprint_accepts_api_router(app, client):
     assert resp.status_code == 200
     assert resp.json() == {"msg": "pong"}
     assert app.url_for("ping") == "/api/ping"
+
+
+def test_blueprint_static_folder(app, client, tmp_dir):
+    """蓝图带静态目录时，会挂到 {url_prefix}/{static_url_path}/<filename>。"""
+    from pboot import Blueprint
+
+    static_dir = tmp_dir / "assets"
+    static_dir.mkdir()
+    (static_dir / "app.css").write_text("body{}", encoding="utf-8")
+
+    bp = Blueprint(
+        "cdn",
+        __name__,
+        static_folder=str(static_dir),
+        root_path=str(tmp_dir),
+    )
+    app.register_blueprint(bp, url_prefix="/assets")
+
+    resp = client.get("/assets/assets/app.css")
+    assert resp.status_code == 200
+    assert resp.text == "body{}"
+    assert app.url_for("cdn.static", filename="app.css") == "/assets/assets/app.css"

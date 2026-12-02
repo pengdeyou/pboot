@@ -505,3 +505,11 @@ def test_openapi_version_matches_package_version(app, client):
 
     info = client.get("/openapi.json").json()["info"]
     assert info["version"] == pboot.__version__
+
+
+def test_url_for_static_file_without_static_folder(app):
+    """静态目录不存在时，URL 依然可以生成。"""
+    app.static_folder = "static"
+    app.static_url_path = "/static"
+
+    assert app.url_for("static", filename="a.css") == "/static/a.css"
