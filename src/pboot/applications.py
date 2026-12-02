@@ -21,6 +21,7 @@ from typing_extensions import deprecated
 from pboot import routing
 from pboot._body_limit import AppBodyLimitMiddleware
 from pboot._form_limits import _FormLimits
+from pboot._version import __version__ as _package_version
 from pboot.compat import PbootCompatMixin, PbootRouter
 from pboot.datastructures import Default, DefaultPlaceholder
 from pboot.exception_handlers import (
@@ -223,7 +224,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 ```
                 """
             ),
-        ] = "4.0.0",
+        ] = _package_version,
         openapi_url: Annotated[
             str | None,
             Doc(

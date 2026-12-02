@@ -448,3 +448,35 @@ def test_json_serializes_date(app):
 
     with app.app_context():
         assert "2024" in app.json.dumps(datetime.date(2024, 1, 1))
+
+
+def test_flask_route_with_blueprint_registered(app, client):
+    """回归: 同时存在 Flask 风格路由与蓝图路由时, 两者都要能匹配。"""
+    from pboot import Blueprint
+
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.get("/items/{item_id}")
+    async def item(item_id: int):
+        return {"id": item_id}
+
+    @app.route("/hello/<name>")
+    async def hello(name):
+        return f"Hello {name}"
+
+    @app.route("/date")
+    async def date_route():
+        return "date"
+
+    app.register_blueprint(bp)
+
+    assert client.get("/hello/pboot").status_code == 200
+    assert client.get("/api/items/9").status_code == 200
+    assert client.get("/date").status_code == 200
+
+
+def test_openapi_version_matches_package_version(app, client):
+    import pboot
+
+    info = client.get("/openapi.json").json()["info"]
+    assert info["version"] == pboot.__version__

@@ -1,3 +1,14 @@
+Version 4.0.3
+-------------
+
+Released 2026-12-02
+
+-   The version reported in the OpenAPI schema now follows the package
+    version instead of being hard coded.
+
+-   Add a regression test for a route registration order that could return
+    404 for the Flask style routes.
+
 Version 4.0.2
 -------------
 
