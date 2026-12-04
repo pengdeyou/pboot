@@ -975,6 +975,9 @@ def _request_param_model_to_args(
     return v_, errors_
 
 
+_PARAM_ARG_SPEC_CACHE: dict[int, tuple[ModelField, Any, Any, Any]] = {}
+
+
 def request_params_to_args(
     fields: Sequence[ModelField],
     received_params: Mapping[str, Any] | QueryParams | Headers,
@@ -984,15 +987,31 @@ def request_params_to_args(
     if not fields:
         return values, errors
     for field in fields:
-        if (model := _get_param_model(field)) is not None:
+        # ``_get_param_model`` 和 ``_get_param_aliases`` 只依赖字段本身，但原来
+        # 每个请求都要重算一遍（内含 isinstance / issubclass / 注解解析）。
+        # 字段对象与路由同生命周期，这里按 id 缓存，并回存 field 防止 id 复用。
+        cached = _PARAM_ARG_SPEC_CACHE.get(id(field))
+        if cached is None or cached[0] is not field:
+            if len(_PARAM_ARG_SPEC_CACHE) > 4096:
+                # 动态建路由（测试里常见）时不要让缓存无限长下去。
+                _PARAM_ARG_SPEC_CACHE.clear()
+            model = _get_param_model(field)
+            cached = (
+                field,
+                model,
+                None if model is not None else _get_param_aliases(field),
+                field.field_info,
+            )
+            _PARAM_ARG_SPEC_CACHE[id(field)] = cached
+        _, model, aliases, field_info = cached
+        if model is not None:
             v_, errors_ = _request_param_model_to_args(field, model, received_params)
         else:
-            aliases = _get_param_aliases(field)
+            assert aliases is not None
             _, alias = next(
                 (pair for pair in aliases if pair[1] in received_params), aliases[0]
             )
             value = _get_multidict_value(field, received_params, alias=alias)
-            field_info = field.field_info
             assert isinstance(field_info, params.Param), (
                 "Params must be subclasses of Param"
             )

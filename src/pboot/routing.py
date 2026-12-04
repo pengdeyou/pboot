@@ -7,6 +7,7 @@ import inspect
 import json
 import math
 import os
+import re
 import stat
 import threading
 import types
@@ -299,6 +300,37 @@ def _extract_endpoint_context(func: Any) -> EndpointContext:
     return ctx
 
 
+def _encode_json_body(data: Any) -> bytes:
+    """Serialize an endpoint result to a JSON body.
+
+    The common case is plain data (dict/list/str/int/float) that ``json.dumps``
+    already handles, so the encoder and the non-finite float walk are skipped
+    unless something actually needs them: ``TypeError`` means the value is not
+    JSON-native (datetime, UUID, ORM object, set...), ``ValueError`` means a NaN
+    or infinity is present. Both fall back to the full path, whose output is
+    identical to what this function returns on the fast path.
+    """
+    try:
+        return json.dumps(data, allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError):
+        data = jsonable_encoder(data)
+        return json.dumps(_normalize_non_finite_floats(data)).encode("utf-8")
+
+
+def _encode_json_fast(data: Any) -> bytes | None:
+    """Serialize with the same arguments JSONResponse uses; ``None`` if it fails."""
+    try:
+        return json.dumps(
+            data,
+            ensure_ascii=False,
+            allow_nan=False,
+            indent=None,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (TypeError, ValueError):
+        return None
+
+
 def _normalize_non_finite_floats(data: Any) -> Any:
     """Replace non-finite values in JSON-compatible data, preserving dict keys."""
     if isinstance(data, float):
@@ -525,14 +557,13 @@ def get_request_handler(
         if _plain:
             # 与 solve_dependencies 的空响应保持一致：清掉 content-length、
             # 把 status_code 置空，否则会覆盖路由上声明的 status_code。
-            _empty_response = Response()
-            del _empty_response.headers["content-length"]
-            _empty_response.status_code = None  # type: ignore[assignment]
+            # 这里复用模块级占位对象：走快速通道的前提就是 response_param_name
+            # 为 None，用户代码拿不到它，也就没人会往里写东西。
             solved_result = SolvedDependency(
                 values={},
                 errors=[],
                 background_tasks=None,
-                response=_empty_response,
+                response=_EMPTY_SOLVED_RESPONSE,
                 dependency_cache={},
             )
             if telemetry_data is not None:
@@ -579,10 +610,7 @@ def get_request_handler(
                         exclude_none=response_model_exclude_none,
                     )
                 else:
-                    data = jsonable_encoder(data)
-                    return json.dumps(_normalize_non_finite_floats(data)).encode(
-                        "utf-8"
-                    )
+                    return _encode_json_body(data)
 
             if is_sse_stream:
                 # Generator endpoint: stream as Server-Sent Events
@@ -795,28 +823,42 @@ def get_request_handler(
                     use_dump_json = response_field is not None and isinstance(
                         response_class, DefaultPlaceholder
                     )
-                    with _operation(name="serialization", function=dependant.call):
-                        content = await serialize_response(
-                            field=response_field,
-                            response_content=raw_response,
-                            include=response_model_include,
-                            exclude=response_model_exclude,
-                            by_alias=response_model_by_alias,
-                            exclude_unset=response_model_exclude_unset,
-                            exclude_defaults=response_model_exclude_defaults,
-                            exclude_none=response_model_exclude_none,
-                            is_coroutine=is_coroutine,
-                            endpoint_ctx=endpoint_ctx,
-                            dump_json=use_dump_json,
-                        )
-                    if use_dump_json:
-                        response = Response(
-                            content=content,
-                            media_type="application/json",
-                            **response_args,
-                        )
-                    else:
-                        response = actual_response_class(content, **response_args)
+                    response = None
+                    if response_field is None and actual_response_class is JSONResponse:
+                        # 绝大多数接口直接返回 dict/list，走一遍 jsonable_encoder
+                        # 再让 JSONResponse 重新 dumps 是白跑的：先按同一套参数
+                        # 序列化一次，成功就直接用 bytes 建 Response。
+                        with _operation(name="serialization", function=dependant.call):
+                            body = _encode_json_fast(raw_response)
+                        if body is not None:
+                            response = Response(
+                                content=body,
+                                media_type="application/json",
+                                **response_args,
+                            )
+                    if response is None:
+                        with _operation(name="serialization", function=dependant.call):
+                            content = await serialize_response(
+                                field=response_field,
+                                response_content=raw_response,
+                                include=response_model_include,
+                                exclude=response_model_exclude,
+                                by_alias=response_model_by_alias,
+                                exclude_unset=response_model_exclude_unset,
+                                exclude_defaults=response_model_exclude_defaults,
+                                exclude_none=response_model_exclude_none,
+                                is_coroutine=is_coroutine,
+                                endpoint_ctx=endpoint_ctx,
+                                dump_json=use_dump_json,
+                            )
+                        if use_dump_json:
+                            response = Response(
+                                content=content,
+                                media_type="application/json",
+                                **response_args,
+                            )
+                        else:
+                            response = actual_response_class(content, **response_args)
                     if not is_body_allowed_for_status_code(response.status_code):
                         response.body = b""
                     response.headers.raw.extend(solved_result.response.headers.raw)
@@ -989,6 +1031,42 @@ def _update_scope(scope: Scope, child_scope: Scope) -> None:
 
 def _get_scope_effective_route_context(scope: Scope) -> Any | None:
     return scope.get(_PBOOT_SCOPE_KEY, {}).get(_PBOOT_EFFECTIVE_ROUTE_CONTEXT_KEY)
+
+
+# Only a plain literal first segment may be used as a routing index key. Anything
+# else (regex converters, empty segments, odd characters) falls back to the
+# ordered wildcard list, so the index can never change which route wins.
+_ROUTE_SEGMENT_RE = re.compile(r"[A-Za-z0-9._~-]*")
+
+
+# ``SolvedDependency.response`` placeholder used by the no-parameter fast path.
+# ``_build_response_args`` only reads ``status_code`` and the response headers are
+# merely copied out, so one immutable instance is enough; building a fresh
+# ``Response`` per request cost ~0.5 µs.
+_EMPTY_SOLVED_RESPONSE = Response()
+del _EMPTY_SOLVED_RESPONSE.headers["content-length"]
+_EMPTY_SOLVED_RESPONSE.status_code = None  # type: ignore[assignment]
+
+
+def _pos(entry: tuple[int, Any]) -> int:
+    return entry[0]
+
+
+def _candidate_routes(
+    scope: Scope, index: tuple[dict, int, dict[str, tuple], tuple, int]
+) -> list[BaseRoute] | tuple:
+    """Narrow the routes that can possibly match this request.
+
+    A route whose path starts with a literal segment cannot match a path that
+    starts with a different one, so only that segment's bucket plus the wildcard
+    routes have to be tried. Everything else keeps the original full scan.
+    """
+    path = get_route_path(scope)
+    segment = "" if path == "/" else path[1:].split("/", 1)[0] if path else ""
+    candidates = index[2].get(segment)
+    if candidates is None:
+        return index[3]
+    return candidates
 
 
 def _get_scope_included_router(scope: Scope) -> Any | None:
@@ -2770,6 +2848,63 @@ class APIRouter(routing.Router):
         self._routes_version += 1
         self._static_route_index = None
 
+    def _build_route_index(self) -> tuple[dict, int, dict[str, tuple], tuple, int]:
+        """Build the per-request route lookup tables.
+
+        Returns ``(static_table, first_dynamic, segment_index, wildcard, route_count)``.
+
+        ``static_table`` maps ``(method, path)`` to ``(position, route)`` for the
+        routes whose path is a plain literal; it is only usable while the hit sits
+        before ``first_dynamic`` (an earlier regex route could win otherwise).
+
+        ``segment_index`` maps the first path segment to the routes that can only
+        match paths starting with that segment, so a request no longer runs the
+        regex of every dynamic route in the application. Routes that may match any
+        first segment (mounts, included routers, ``/{param}/...`` paths, custom
+        regex paths) go to ``wildcard`` and are merged back in registration order,
+        which keeps the original "first match wins" semantics.
+        """
+        table: dict = {}
+        first_dynamic = len(self.routes)
+        buckets: dict[str, list[tuple[int, BaseRoute]]] = {}
+        wildcard: list[tuple[int, BaseRoute]] = []
+        for pos, route in enumerate(self.routes):
+            p_path = getattr(route, "path", None)
+            if (
+                not isinstance(p_path, str)
+                or not p_path
+                or isinstance(route, (routing.Mount, _IncludedRouter))
+            ):
+                first_dynamic = min(first_dynamic, pos)
+                wildcard.append((pos, route))
+                continue
+            if "{" in p_path or "<" in p_path:
+                # 含参路由不能进静态表，但它只要首段是字面量就能进分段桶。
+                first_dynamic = min(first_dynamic, pos)
+            else:
+                for method in getattr(route, "methods", None) or ():
+                    table[(method, p_path)] = (pos, route)
+            segment = "" if p_path == "/" else p_path[1:].split("/", 1)[0]
+            if _ROUTE_SEGMENT_RE.fullmatch(segment) is None:
+                wildcard.append((pos, route))
+                continue
+            buckets.setdefault(segment, []).append((pos, route))
+        if wildcard:
+            segment_index = {
+                segment: tuple(r for _, r in sorted(entries + wildcard, key=_pos))
+                for segment, entries in buckets.items()
+            }
+            wildcard_routes = tuple(r for _, r in wildcard)
+        else:
+            segment_index = {
+                segment: tuple(r for _, r in entries)
+                for segment, entries in buckets.items()
+            }
+            wildcard_routes = ()
+        index = (table, first_dynamic, segment_index, wildcard_routes, len(self.routes))
+        self._static_route_index = index
+        return index
+
     def _get_routes_version(self, seen: set[int] | None = None) -> int:
         if seen is None:
             seen = set()
@@ -2928,24 +3063,8 @@ class APIRouter(routing.Router):
             return
 
         idx = self._static_route_index
-        if idx is None:
-            table: dict = {}
-            dyn_at = len(self.routes)
-            for pos, r in enumerate(self.routes):
-                p_path = getattr(r, "path", None)
-                if (
-                    not isinstance(p_path, str)
-                    or not p_path
-                    or "{" in p_path
-                    or "<" in p_path
-                    or isinstance(r, (routing.Mount, _IncludedRouter))
-                ):
-                    dyn_at = min(dyn_at, pos)
-                    continue
-                for m in getattr(r, "methods", None) or ():
-                    table[(m, p_path)] = (pos, r)
-            idx = (table, dyn_at)
-            self._static_route_index = idx
+        if idx is None or idx[4] != len(self.routes):
+            idx = self._build_route_index()
         if scope["type"] == "http" and not scope.get("root_path"):
             hit = idx[0].get((scope["method"], get_route_path(scope)))
             if hit is not None and hit[0] < idx[1]:
@@ -2962,7 +3081,7 @@ class APIRouter(routing.Router):
                 return
 
         partial: tuple[BaseRoute, Scope] | None = None
-        for route in self.routes:
+        for route in _candidate_routes(scope, idx):
             match, child_scope = route.matches(scope)
             if match == Match.FULL:
                 _update_scope(scope, child_scope)

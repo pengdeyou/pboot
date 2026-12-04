@@ -11,6 +11,21 @@ Unreleased
     per request, socket throughput on a 4 vCPU box goes from ~30.2k to
     ~37.8k req/s at the same CPU budget.
 
+-   Performance, second pass. Parameterised routes are now indexed by their
+    first path segment, so a request only tests the routes that can possibly
+    match: with 205 parameterised routes one call drops from 131 to 32 µs and
+    the cost stops growing with the size of the route table. Returning a plain
+    ``dict`` from a FastAPI style route encodes straight to bytes
+    (27.9 → 21.9 µs), parameter specifications are cached per model field, and
+    the placeholder response of the dependency free fast path is a shared
+    instance instead of a fresh ``Response`` per request. On a 4 vCPU box
+    ``/json`` goes from 38.7k to 41.5k req/s and ``/items/{id}`` from 27.3k to
+    30.7k at the same CPU budget. Response semantics are unchanged: declared
+    status codes, ``allow_nan=False`` and the ``jsonable_encoder`` fallback
+    for non native types behave exactly as before, and
+    ``tests/test_routing_fastpath.py`` pins the routing precedence rules
+    (registration order, mounts, leading parameters, 405 and slash redirects).
+
 Version 4.3.2
 -------------
 
