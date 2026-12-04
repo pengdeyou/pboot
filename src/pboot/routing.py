@@ -423,6 +423,8 @@ async def serialize_response(
     is_coroutine: bool = True,
     endpoint_ctx: EndpointContext | None = None,
     dump_json: bool = False,
+    request: Request | None = None,
+    endpoint_path: str | None = None,
 ) -> Any:
     if field:
         if is_coroutine:
@@ -432,7 +434,13 @@ async def serialize_response(
                 field.validate, response_content, {}, loc=("response",)
             )
         if errors:
-            ctx = endpoint_ctx or EndpointContext()
+            # 路径标签只有这里（真正报错时）才需要，正常请求不付这个成本。
+            if endpoint_path is not None and request is not None:
+                ctx = _endpoint_context_with_path(
+                    request, endpoint_ctx or EndpointContext(), endpoint_path
+                )
+            else:
+                ctx = endpoint_ctx or EndpointContext()
             raise ResponseValidationError(
                 errors=errors,
                 body=response_content,
@@ -559,18 +567,20 @@ def get_request_handler(
 
     # ---- 编译期判定：这条路由能不能走"精简处理器" -------------------------
     # 下面这些条件都只跟路由本身有关，注册期算一次就够。全部满足时，请求期
-    # 不需要读 body、不需要解依赖、不需要 pydantic 序列化、也不会返回流式
-    # 响应，`app()` 里那几百行分支和每请求新建的闭包就都是纯开销。
-    if (
+    # 不需要读 body、不需要解依赖、也不会返回流式响应，`app()` 里那几百行
+    # 分支和每请求新建的闭包就都是纯开销。
+    lean_route = (
         body_field is None
-        and response_field is None
         and actual_response_class is JSONResponse
         and not is_sse_stream
         and not is_json_stream
         and _dependant_is_plain(dependant)
         and not _is_async_gen_callable(dependant.call)
         and not _is_gen_callable(dependant.call)
-    ):
+        # 显式指定 response_class 时序列化语义不同（不走 dump_json），交给通用路径
+        and (response_field is None or isinstance(response_class, DefaultPlaceholder))
+    )
+    if lean_route:
         endpoint = dependant.call
         # 与 _build_response_args(_EMPTY_SOLVED_RESPONSE) 等价：占位响应的
         # status_code 和 headers 都是空的，所以这里就是静态的。
@@ -581,33 +591,77 @@ def get_request_handler(
             status_code
         )
 
-        async def lean_app(request: Request) -> Response:
-            telemetry_data = get_telemetry_data()
-            if telemetry_data is not None:
-                telemetry_data.request = request
-                telemetry_data.values = _EMPTY_VALUES
-                telemetry_data.errors = _EMPTY_ERRORS
-            if is_coroutine:
-                with _operation(name="endpoint", function=endpoint):
-                    raw_response = await endpoint()  # ty: ignore[not-callable]
-            else:
-                raw_response = await run_endpoint_function(
-                    dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
-                )
-            if isinstance(raw_response, Response):
-                return raw_response
-            with _operation(name="serialization", function=endpoint):
-                body = _encode_json_fast(raw_response)
-            if body is not None:
-                response: Response = _FastJSONResponse(body, **response_kwargs)
-            else:
-                # 慢路径：datetime/Decimal/ORM 对象等交给 jsonable_encoder
-                response = actual_response_class(
-                    jsonable_encoder(raw_response), **response_kwargs
-                )
-            if not body_allowed:
-                response.body = b""
-            return response
+        if response_field is None:
+            # 没有返回注解：直接按 JSONResponse 的参数编码一次，失败再退回
+            # jsonable_encoder（datetime/Decimal/ORM 对象等）。
+            async def lean_app(request: Request) -> Response:
+                telemetry_data = get_telemetry_data()
+                if telemetry_data is not None:
+                    telemetry_data.request = request
+                    telemetry_data.values = _EMPTY_VALUES
+                    telemetry_data.errors = _EMPTY_ERRORS
+                if is_coroutine:
+                    with _operation(name="endpoint", function=endpoint):
+                        raw_response = await endpoint()  # ty: ignore[not-callable]
+                else:
+                    raw_response = await run_endpoint_function(
+                        dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
+                    )
+                if isinstance(raw_response, Response):
+                    return raw_response
+                with _operation(name="serialization", function=endpoint):
+                    body = _encode_json_fast(raw_response)
+                if body is not None:
+                    response: Response = _FastJSONResponse(body, **response_kwargs)
+                else:
+                    response = actual_response_class(
+                        jsonable_encoder(raw_response), **response_kwargs
+                    )
+                if not body_allowed:
+                    response.body = b""
+                return response
+
+        else:
+            # 有返回注解：仍然要走 pydantic 的响应校验与序列化（语义不变），
+            # 但参数在注册期就绑好，不再每请求拼十几个关键字实参。
+            serialize = functools.partial(
+                serialize_response,
+                field=response_field,
+                include=response_model_include,
+                exclude=response_model_exclude,
+                by_alias=response_model_by_alias,
+                exclude_unset=response_model_exclude_unset,
+                exclude_defaults=response_model_exclude_defaults,
+                exclude_none=response_model_exclude_none,
+                is_coroutine=is_coroutine,
+                endpoint_ctx=_extract_endpoint_context(endpoint) if endpoint else EndpointContext(),
+                dump_json=True,
+                endpoint_path=dependant.path,
+            )
+
+            async def lean_app(request: Request) -> Response:  # type: ignore[misc]
+                telemetry_data = get_telemetry_data()
+                if telemetry_data is not None:
+                    telemetry_data.request = request
+                    telemetry_data.values = _EMPTY_VALUES
+                    telemetry_data.errors = _EMPTY_ERRORS
+                if is_coroutine:
+                    with _operation(name="endpoint", function=endpoint):
+                        raw_response = await endpoint()  # ty: ignore[not-callable]
+                else:
+                    raw_response = await run_endpoint_function(
+                        dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
+                    )
+                if isinstance(raw_response, Response):
+                    return raw_response
+                with _operation(name="serialization", function=endpoint):
+                    content = await serialize(
+                        response_content=raw_response, request=request
+                    )
+                response = _FastJSONResponse(content, **response_kwargs)
+                if not body_allowed:
+                    response.body = b""
+                return response
 
         lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
         return lean_app
@@ -999,10 +1053,10 @@ def get_request_handler(
                                 exclude_defaults=response_model_exclude_defaults,
                                 exclude_none=response_model_exclude_none,
                                 is_coroutine=is_coroutine,
-                                endpoint_ctx=_endpoint_context_with_path(
-                                    request, endpoint_ctx, dependant.path
-                                ),
+                                endpoint_ctx=endpoint_ctx,
                                 dump_json=use_dump_json,
+                                request=request,
+                                endpoint_path=dependant.path,
                             )
                         if use_dump_json:
                             response = Response(

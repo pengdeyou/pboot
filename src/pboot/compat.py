@@ -235,6 +235,9 @@ class PbootAPIRoute(APIRoute):
         self,
     ) -> t.Callable[[StarletteRequest], t.Coroutine[t.Any, t.Any, Response]]:
         original_route_handler = super().get_route_handler()
+        # 把"这条路由不需要 request/function 两个 AsyncExitStack"的判断透传出去，
+        # 否则外层 request_response 会照样每请求建两个栈。
+        needs_stacks = getattr(original_route_handler, "_pboot_needs_stacks", True)
 
         async def pboot_route_handler(request: StarletteRequest) -> Response:
             app = request.scope.get("app")
@@ -278,6 +281,7 @@ class PbootAPIRoute(APIRoute):
 
             return response
 
+        pboot_route_handler._pboot_needs_stacks = needs_stacks  # ty: ignore[unresolved-attribute]
         return pboot_route_handler
 
 

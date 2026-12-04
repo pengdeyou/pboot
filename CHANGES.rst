@@ -27,23 +27,28 @@ Unreleased
     (registration order, mounts, leading parameters, 405 and slash redirects).
 
 -   Performance, third pass. Routes that need no dependency solving, no body
-    and no response model now get a dedicated handler compiled at registration
-    time, so the 450 line generic handler (and the two request scoped
-    ``AsyncExitStack`` objects it required) is not entered at all: the same
-    route drops from 70 to 35 µs of CPU per request. The JSON body is written
-    by a pre-built C encoder instead of a fresh ``json.dumps`` call per
-    response, and the fixed JSON response headers are written directly. The
-    ``"METHOD /path"`` label used in error messages is built only when an
-    error is actually raised, and the parameter/dependency predicates are
-    evaluated once at registration instead of once per request. The Flask
-    context middleware no longer stores the ``PbootRequest`` in the ASGI scope
-    (the reference cycle made every scope wait for the collector; Flask views
-    read it from the app context instead), skips the ``appcontext`` signals
-    when nothing listens, and no longer builds two empty teardown lists per
+    and no streaming response now get a dedicated handler compiled at
+    registration time, so the 450 line generic handler (and the two request
+    scoped ``AsyncExitStack`` objects it required) is not entered at all. It
+    covers both plain routes and routes with a return annotation: the latter
+    still validate and serialize through the response model, but with the
+    serializer arguments bound once at registration. A route without
+    parameters drops from 70 to 35 µs of CPU per request, and one annotated
+    with ``-> dict`` from 57.5 to 39 µs. The JSON body is written by a
+    pre-built C encoder instead of a fresh ``json.dumps`` call per response,
+    and the fixed JSON response headers are written directly. The
+    ``"METHOD /path"`` label used in error messages is now built only when an
+    error is actually raised (it was also being written into the shared
+    per-endpoint context on every request), and the parameter/dependency
+    predicates are evaluated once at registration. The Flask context
+    middleware no longer stores the ``PbootRequest`` in the ASGI scope (the
+    reference cycle made every scope wait for the collector; Flask views read
+    it from the app context instead), skips the ``appcontext`` signals when
+    nothing listens, and no longer builds two empty teardown lists per
     request. Body detection reads the raw header list instead of decoding
     every header. Verified by ``tests/`` (354 tests) plus
-    ``tools/bench_cpu.py``; response bytes, status codes and hook order are
-    unchanged.
+    ``tools/bench_ab.py`` and ``tools/bench_cpu.py``; response bytes, status
+    codes and hook order are unchanged.
 
 Version 4.3.2
 -------------

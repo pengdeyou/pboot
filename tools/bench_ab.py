@@ -14,6 +14,10 @@ async def plain() -> dict:
     return {"message": "ok"}
 
 
+async def plain_unannotated():
+    return {"message": "ok"}
+
+
 async def item(item_id: int) -> dict:
     return {"id": item_id, "name": "widget"}
 
@@ -24,7 +28,8 @@ async def echo(payload: dict) -> dict:
 
 def build(extra_routes: int = 0):
     app = Pboot()
-    app.add_api_route("/json", plain, methods=["GET"])
+    app.add_api_route("/json", plain_unannotated, methods=["GET"])
+    app.add_api_route("/typed", plain, methods=["GET"])
     app.add_api_route("/items/{item_id}", item, methods=["GET"])
     app.add_api_route("/echo", echo, methods=["POST"])
     for i in range(extra_routes):
@@ -59,6 +64,7 @@ async def main():
 
     targets = {
         "GET /json": (app_small, lambda: make_scope("/json")),
+        "GET /typed (-> dict)": (app_small, lambda: make_scope("/typed")),
         "GET /items/123": (app_small, lambda: make_scope("/items/123")),
         "POST /echo": (app_small, lambda: make_scope("/echo", "POST", body)),
         "GET /missing (404)": (app_small, lambda: make_scope("/missing")),
