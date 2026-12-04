@@ -80,7 +80,9 @@ from pboot.dependencies.utils import (
     SolvedDependency,
     _get_body_field,
     _get_flat_body_params,
+    _get_form_models,
     _should_embed_body_fields,
+    _validate_value_with_model_field,
     compile_param_specs,
     get_dependant,
     get_parameterless_sub_dependant,
@@ -562,6 +564,29 @@ def _is_json_content_type(value: str) -> bool:
     return subtype == "json" or subtype.endswith("+json")
 
 
+def _raw_header(scope: Scope, name: bytes) -> bytes | None:
+    """按原始 header 列表取第一个匹配值，等价于 ``Headers(scope).get()``。
+
+    ``Headers`` 每请求都要把整张头表解码成一个新对象，实测 1 µs 以上；这里
+    只扫一遍字节对，取第一个匹配项（``Headers.__getitem__`` 也是首个匹配优先）。
+    """
+    for key, value in scope.get("headers") or ():
+        if key == name:
+            return value
+    return None
+
+
+def _is_json_content_type_bytes(value: bytes) -> bool:
+    """``_is_json_content_type`` 的 bytes 版本，省掉一次 header 解码。"""
+    content_type = value.split(b";", 1)[0].strip().lower()
+    if b"(" in content_type:
+        return _is_json_content_type(value.decode("latin-1"))
+    maintype, _, subtype = content_type.partition(b"/")
+    if maintype != b"application":
+        return False
+    return subtype == b"json" or subtype.endswith(b"+json")
+
+
 async def _read_body_bytes(request: Request) -> bytes:
     """取完整的请求体字节，尽量不做重复工作。
 
@@ -607,11 +632,11 @@ async def _read_json_body(
         if not body_bytes:
             return Undefined
         json_body: Any = Undefined
-        content_type_value = request.headers.get("content-type")
+        content_type_value = _raw_header(request.scope, b"content-type")
         if not content_type_value:
             if not strict_content_type:
                 json_body = json.loads(body_bytes)
-        elif _is_json_content_type(content_type_value):
+        elif _is_json_content_type_bytes(content_type_value):
             # 直接解析已经读到的字节，省掉 request.json() 里的第二次 body()。
             json_body = json.loads(body_bytes)
         return body_bytes if json_body is Undefined else json_body
@@ -787,6 +812,18 @@ def get_request_handler(
         endpoint_path = dependant.path
         strict_ct = actual_strict_content_type
         body_fields = dependant.body_params
+        # 只有一个 body 字段、且不需要 embed 时，request_body_to_args() 的
+        # 分支判断每请求都要重算一遍（约 0.8 µs）。这个判断只跟注册期的模型
+        # 有关，先算好，请求期直接走同一段校验逻辑。
+        single_body_field = None
+        if read_body and body_fields:
+            if (
+                len(body_fields) == 1
+                and not embed_body_fields
+                and not _should_embed_body_fields(body_fields)
+                and not _get_form_models(body_fields[0])
+            ):
+                single_body_field = body_fields[0]
 
         async def lean_app(request: Request) -> Response:
             telemetry_data = get_telemetry_data()
@@ -805,13 +842,27 @@ def get_request_handler(
                             endpoint_ctx=endpoint_ctx,
                             endpoint_path=endpoint_path,
                         )
-                        body_values, body_errors = await request_body_to_args(
-                            body_fields=body_fields,
-                            received_body=body,
-                            embed_body_fields=embed_body_fields,
-                        )
-                        values.update(body_values)
-                        errors.extend(body_errors)
+                        if single_body_field is not None:
+                            # 与 request_body_to_args() 的单字段分支等价：
+                            # loc 是 ("body",)，校验结果直接按字段名写回。
+                            v_, errors_ = _validate_value_with_model_field(
+                                field=single_body_field,
+                                value=body,
+                                values={},
+                                loc=("body",),
+                            )
+                            if errors_:
+                                errors.extend(errors_)
+                            else:
+                                values[single_body_field.name] = v_
+                        else:
+                            body_values, body_errors = await request_body_to_args(
+                                body_fields=body_fields,
+                                received_body=body,
+                                embed_body_fields=embed_body_fields,
+                            )
+                            values.update(body_values)
+                            errors.extend(body_errors)
                 if telemetry_data is not None:
                     telemetry_data.body = None if body is Undefined else body
             if errors:

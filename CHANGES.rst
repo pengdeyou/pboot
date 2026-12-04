@@ -100,6 +100,20 @@ Unreleased
     67.8 → 58.2 µs. ``tests/`` is 358 green and the 24 body shapes plus the 29
     parameter shapes still match the recorded baseline byte for byte.
 
+-   Performance, sixth pass, aimed at ``POST``. Reading the content type no
+    longer builds a ``Headers`` object per request — the handler scans the raw
+    header list and matches the JSON media type on bytes, which is the same
+    first-match rule ``Headers.__getitem__`` uses (the ``email.message``
+    fallback for RFC comments is still there for the odd shapes). Routes with
+    exactly one body field and no embedding decision now resolve that branch at
+    registration and call ``_validate_value_with_model_field()`` directly, so
+    ``request_body_to_args()`` is not entered at all; multi-field and embedded
+    bodies keep using it unchanged. Single core: ``POST /echo`` 66.8 → 61.5 µs
+    with the Flask context, 58.2 → 51.2 µs without it; ``/json``,
+    ``-> dict`` and ``/items/{id}`` are unchanged. ``tests/`` is 358 green and
+    the 24 body shapes plus the 29 parameter shapes still match the baseline
+    byte for byte.
+
 Version 4.3.2
 -------------
 
