@@ -240,16 +240,25 @@ class PbootAPIRoute(APIRoute):
         needs_stacks = getattr(original_route_handler, "_pboot_needs_stacks", True)
 
         async def pboot_route_handler(request: StarletteRequest) -> Response:
-            app = request.scope.get("app")
             response: Response | None = None
 
-            if getattr(self, "pboot_automatic_options", False) and (
-                request.method == "OPTIONS"
-            ):
+            if self.pboot_automatic_options and request.method == "OPTIONS":
                 allow = ", ".join(sorted(self.methods or set()))
                 return Response("", status_code=200, headers={"Allow": allow})
 
-            hooks = self._pboot_hook_lists(app) if app is not None else None
+            app = request.scope.get("app")
+            # 绝大多数应用一个 Flask 钩子都不注册。那种情况下解析钩子列表纯粹是
+            # 白花钱，所以先用三个空判断兜住，再决定要不要真的拍平。
+            hooks = (
+                self._pboot_hook_lists(app)
+                if app is not None
+                and (
+                    app.before_request_funcs
+                    or app.after_request_funcs
+                    or app.url_value_preprocessors
+                )
+                else None
+            )
 
             if hooks is not None:
                 for func in hooks[0]:

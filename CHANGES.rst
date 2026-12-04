@@ -149,6 +149,24 @@ Unreleased
     with it), ``/items/{id}`` from 37.4 to 31.9 µs and ``POST /echo`` from 50.7
     to 44.9 µs.
 
+-   Performance, tenth pass, aimed at the two per-request lookups that happened
+    even on the fastest route. The Flask hook wrapper on every route resolved
+    and flattened the ``before_request``/``after_request``/
+    ``url_value_preprocessor`` lists at request time; it now first checks
+    whether the application registered any hook at all (three dictionary
+    truthiness tests) and skips the flattening entirely when none exist, which
+    is the common case — hooks registered after the routes are built still take
+    effect, the check simply runs per request. Route handlers also read their
+    telemetry object from ``scope["pboot.telemetry"]`` instead of running an
+    OpenTelemetry context lookup per request (that value is written to both
+    places by the same middleware, so the object is identical). A plain route
+    drops from 16.8 to 14.5 µs, ``-> dict`` from 20.1 to 17.6 µs,
+    ``/items/{id}`` from 32.1 to 28.9 µs and ``POST /echo`` from 43.7 to
+    43.1 µs with ``flask_context=False``; with the Flask context enabled
+    ``/json`` goes from 28.5 to 26.0 µs and ``-> dict`` from 31.0 to 28.1 µs.
+    ``tests/test_hot_path_reads.py`` pins both behaviours, including hooks
+    registered after the routes.
+
 Version 4.3.2
 -------------
 
