@@ -12,10 +12,23 @@ import typing as t
 from starlette.exceptions import HTTPException
 from starlette.responses import Response
 
-from .routing import APIRouter
+from .routing import APIRoute, APIRouter
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from .app import Pboot
+
+
+def _route_class() -> type[t.Any]:
+    """The route class used for the FastAPI style routes of a blueprint.
+
+    It is imported lazily, because :mod:`pboot.compat` imports this module.
+    """
+    try:
+        from .compat import PbootAPIRoute
+    except ImportError:  # pragma: no cover - during a circular import
+        return APIRoute
+
+    return PbootAPIRoute
 
 
 class BlueprintSetupState:
@@ -100,7 +113,11 @@ class Blueprint:
         ] = []
 
         #: The router used for the FastAPI style routes of this blueprint.
-        self.router = APIRouter()
+        #:
+        #: It uses the same route class as the application, so that the
+        #: ``before_request`` / ``after_request`` hooks also run for
+        #: FastAPI style routes.
+        self.router = APIRouter(route_class=_route_class())
 
         self.before_request_funcs: list[t.Callable[..., t.Any]] = []
         self.after_request_funcs: list[t.Callable[..., t.Any]] = []
@@ -496,6 +513,12 @@ class Blueprint:
         name_prefix = options.get("name_prefix", "")
         full_name = f"{name_prefix}{self.name}"
 
+        # 蓝图的 FastAPI 风格路由要用应用自己的路由类，
+        # 否则 before_request / after_request 钩子不会执行。
+        route_class = getattr(app.router, "route_class", None)
+        if route_class is not None:
+            self.router.route_class = route_class
+
         if "url_prefix" in options:
             self.url_prefix = options["url_prefix"]
 
@@ -549,6 +572,8 @@ class Blueprint:
                 named = t.cast("t.Any", route)
                 original = self._original_route_names.get(id(route), named.name)
                 named.name = f"{full_name}.{original}"
+                # 标记所属蓝图，蓝图自己的钩子才会生效
+                named.pboot_blueprints = [full_name]
 
             app.include_router(self.router, prefix=self.url_prefix or "")
 

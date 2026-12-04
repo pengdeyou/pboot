@@ -268,3 +268,81 @@ def test_blueprint_static_folder(app, client, tmp_dir):
     assert resp.status_code == 200
     assert resp.text == "body{}"
     assert app.url_for("cdn.static", filename="app.css") == "/assets/assets/app.css"
+
+
+def test_before_request_runs_for_fastapi_style_blueprint_routes(app, client):
+    """FastAPI 风格的蓝图路由也要跑 before_request 钩子。
+
+    否则应用级的鉴权钩子会被绕过。
+    """
+    from pboot import Blueprint
+
+    calls = []
+
+    @app.before_request
+    async def guard():
+        calls.append("app")
+
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.get("/list")
+    async def api_list():
+        return {"ok": True}
+
+    @bp.route("/legacy/<int:pk>")
+    async def legacy(pk: int):
+        return {"ok": True}
+
+    app.register_blueprint(bp)
+
+    calls.clear()
+    assert client.get("/api/list").status_code == 200
+    assert calls == ["app"]
+
+    calls.clear()
+    assert client.get("/api/legacy/1").status_code == 200
+    assert calls == ["app"]
+
+
+def test_blueprint_before_request_runs_for_fastapi_style_routes(app, client):
+    """蓝图自己的钩子对 FastAPI 风格路由同样生效。"""
+    from pboot import Blueprint
+
+    calls = []
+
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.get("/list")
+    async def api_list():
+        return {"ok": True}
+
+    @bp.before_request
+    async def bp_guard():
+        calls.append("bp")
+
+    app.register_blueprint(bp)
+
+    calls.clear()
+    assert client.get("/api/list").status_code == 200
+    assert calls == ["bp"]
+
+
+def test_before_request_can_block_fastapi_style_routes(app, client):
+    """before_request 返回响应时可以短路请求。"""
+    from pboot import Blueprint, Response
+
+    bp = Blueprint("api", __name__, url_prefix="/api")
+
+    @bp.get("/list")
+    async def api_list():
+        return {"ok": True}
+
+    @app.before_request
+    async def guard():
+        return Response("denied", status_code=401)
+
+    app.register_blueprint(bp)
+
+    resp = client.get("/api/list")
+    assert resp.status_code == 401
+    assert resp.text == "denied"

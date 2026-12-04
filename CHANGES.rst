@@ -1,3 +1,15 @@
+Version 4.3.2
+-------------
+
+Released 2026-12-04
+
+-   Fix a security relevant bug: the ``before_request`` and
+    ``after_request`` hooks did not run for the FastAPI style routes of a
+    blueprint, because the blueprint's router used the default route
+    class. An application level hook (authentication, for example) was
+    silently skipped on those routes. The blueprint's own hooks now run
+    there as well.
+
 Version 4.3.1
 -------------
 
