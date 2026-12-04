@@ -114,6 +114,17 @@ Unreleased
     the 24 body shapes plus the 29 parameter shapes still match the baseline
     byte for byte.
 
+-   Performance, seventh pass, aimed at the miss path. A request that matches
+    no route used to walk the entire route table twice: once in the trailing
+    slash redirect probe, and again in ``_match_low_priority()`` looking for
+    included routers. The redirect probe now narrows candidates by first path
+    segment like the normal lookup does, and whether the application has any
+    low priority route at all is cached next to the route index (invalidated by
+    ``_mark_routes_changed()``), so a plain 404 skips that scan entirely. With
+    200 routes a 404 goes from 44.7 to 34.0 µs and stops growing with the size
+    of the route table (7 routes: 33.9 → 31.4 µs); the success path is
+    unaffected (19.6 µs with 7 routes, 20.2 µs with 200).
+
 Version 4.3.2
 -------------
 

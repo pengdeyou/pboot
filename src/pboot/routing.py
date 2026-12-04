@@ -3316,10 +3316,24 @@ class APIRouter(routing.Router):
         self._static_route_index: tuple[dict, int] | None = None
         self._low_priority_routes: list[BaseRoute] = []
         self._frontend_routes: _FrontendRouteGroup | None = None
+        # 缓存"这张路由表里到底有没有低优先级路由"：没有的话 404 路径可以
+        # 完全跳过 _match_low_priority()，否则它要遍历整张路由表找
+        # _IncludedRouter（200 条路由时约 14 µs）。
+        self._low_priority_flag: bool | None = None
+
+    def _has_low_priority_routes(self) -> bool:
+        flag = self._low_priority_flag
+        if flag is None:
+            flag = bool(self._low_priority_routes) or any(
+                isinstance(route, _IncludedRouter) for route in self.routes
+            )
+            self._low_priority_flag = flag
+        return flag
 
     def _mark_routes_changed(self) -> None:
         self._routes_version += 1
         self._static_route_index = None
+        self._low_priority_flag = None
 
     def _build_route_index(self) -> tuple[dict, int, dict[str, tuple], tuple, int]:
         """Build the per-request route lookup tables.
@@ -3590,7 +3604,10 @@ class APIRouter(routing.Router):
             else:
                 redirect_scope["path"] = redirect_scope["path"] + "/"
 
-            for route in self.routes:
+            # 这里只需要回答"换成带（或不带）斜杠的路径后有没有路由能匹配"，
+            # 所以和上面一样按首段缩小候选集即可：首段字面量不同的路由不可能
+            # 匹配，没必要把整张路由表都跑一遍正则。
+            for route in _candidate_routes(redirect_scope, idx):
                 match, _ = route.matches(redirect_scope)
                 if match != Match.NONE:
                     if scope.get("pboot.telemetry") is not None:
@@ -3615,34 +3632,35 @@ class APIRouter(routing.Router):
                     await response(scope, receive, send)
                     return
 
-        (
-            low_priority_match,
-            low_priority_scope,
-            low_priority_route,
-            low_priority_context,
-        ) = self._match_low_priority(scope)
-        if low_priority_match != Match.NONE and low_priority_route is not None:
-            _update_scope(scope, low_priority_scope)
-            _route_selected(
-                scope=scope,
-                path=getattr(
-                    low_priority_context or low_priority_route, "path_format", None
-                ),
-            )
-            if low_priority_context is not None:
-                _get_pboot_scope(scope)[_PBOOT_EFFECTIVE_ROUTE_CONTEXT_KEY] = (
-                    low_priority_context
+        if self._has_low_priority_routes():
+            (
+                low_priority_match,
+                low_priority_scope,
+                low_priority_route,
+                low_priority_context,
+            ) = self._match_low_priority(scope)
+            if low_priority_match != Match.NONE and low_priority_route is not None:
+                _update_scope(scope, low_priority_scope)
+                _route_selected(
+                    scope=scope,
+                    path=getattr(
+                        low_priority_context or low_priority_route, "path_format", None
+                    ),
                 )
-                original_route = low_priority_context.original_route
-                if isinstance(original_route, APIRoute):
-                    scope["route"] = original_route
-                    await original_route.handle(scope, receive, send)
-                    return
-                assert low_priority_context.app is not None
-                await low_priority_context.app(scope, receive, send)
-            else:
-                await low_priority_route.handle(scope, receive, send)
-            return
+                if low_priority_context is not None:
+                    _get_pboot_scope(scope)[_PBOOT_EFFECTIVE_ROUTE_CONTEXT_KEY] = (
+                        low_priority_context
+                    )
+                    original_route = low_priority_context.original_route
+                    if isinstance(original_route, APIRoute):
+                        scope["route"] = original_route
+                        await original_route.handle(scope, receive, send)
+                        return
+                    assert low_priority_context.app is not None
+                    await low_priority_context.app(scope, receive, send)
+                else:
+                    await low_priority_route.handle(scope, receive, send)
+                return
 
         await self.default(scope, receive, send)
 
