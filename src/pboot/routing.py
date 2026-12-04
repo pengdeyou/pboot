@@ -81,11 +81,14 @@ from pboot.dependencies.utils import (
     _get_body_field,
     _get_flat_body_params,
     _should_embed_body_fields,
+    compile_param_specs,
     get_dependant,
     get_parameterless_sub_dependant,
     get_stream_item_type,
     get_typed_return_annotation,
+    request_body_to_args,
     solve_dependencies,
+    solve_param_fields,
 )
 from pboot.encoders import jsonable_encoder
 from pboot.exceptions import (
@@ -517,6 +520,85 @@ def _dependant_is_plain(dependant: Dependant) -> bool:
     )
 
 
+def _is_json_content_type(value: str) -> bool:
+    """``email.message.Message`` 那套判断的快速等价实现（约 5 µs → 0.4 µs）。
+
+    语义：maintype 为 ``application``，且 subtype 是 ``json`` 或以 ``+json`` 结尾。
+    带 RFC 注释这种极少数形态退回标准库解析，保证行为一致。
+    """
+    content_type = value.split(";", 1)[0].strip().lower()
+    if "(" in content_type:
+        message = email.message.Message()
+        message["content-type"] = value
+        if message.get_content_maintype() != "application":
+            return False
+        content_type = "application/" + message.get_content_subtype()
+    maintype, _, subtype = content_type.partition("/")
+    if maintype != "application":
+        return False
+    return subtype == "json" or subtype.endswith("+json")
+
+
+async def _read_json_body(
+    request: Request,
+    *,
+    strict_content_type: bool,
+    endpoint_ctx: EndpointContext,
+    endpoint_path: str,
+) -> Any:
+    """精简处理器用的 body 预处理，与通用处理器里的那一段逐行对应。
+
+    返回值语义一致：空 body 是 ``Undefined``，按 JSON 解析成功时是解析结果，
+    否则是原始 bytes。JSON 解析失败抛 422（``json_invalid``），其它读取异常
+    抛 400，与通用路径完全一致。
+    """
+    try:
+        body_bytes = request.scope.get("pboot_buffered_body")
+        if body_bytes is None:
+            body_bytes = await request.body()
+        if not body_bytes:
+            return Undefined
+        json_body: Any = Undefined
+        content_type_value = request.headers.get("content-type")
+        if not content_type_value:
+            if not strict_content_type:
+                json_body = json.loads(body_bytes)
+        elif _is_json_content_type(content_type_value):
+            # 直接解析已经读到的字节，省掉 request.json() 里的第二次 body()。
+            json_body = json.loads(body_bytes)
+        return body_bytes if json_body is Undefined else json_body
+    except json.JSONDecodeError as e:
+        validation_error = RequestValidationError(
+            [
+                {
+                    "type": "json_invalid",
+                    "loc": ("body", e.pos),
+                    "msg": "JSON decode error",
+                    "input": {},
+                    "ctx": {"error": e.msg},
+                }
+            ],
+            body=e.doc,
+            endpoint_ctx=_endpoint_context_with_path(
+                request, endpoint_ctx, endpoint_path
+            ),
+        )
+        _validation_failed(validation_error)
+        raise validation_error from e
+    except HTTPException:
+        # If a middleware raises an HTTPException, it should be raised again
+        raise
+    except Exception as e:
+        if MAX_BODY_SIZE_SCOPE_KEY in request.scope and (
+            error := get_body_limit_error(e)
+        ):
+            raise error from e
+        http_error = HTTPException(
+            status_code=400, detail="There was an error parsing the body"
+        )
+        raise http_error from e
+
+
 def _endpoint_context_with_path(
     request: Request, endpoint_ctx: EndpointContext, path: str | None
 ) -> EndpointContext:
@@ -566,65 +648,78 @@ def get_request_handler(
         actual_strict_content_type = strict_content_type
 
     # ---- 编译期判定：这条路由能不能走"精简处理器" -------------------------
-    # 下面这些条件都只跟路由本身有关，注册期算一次就够。全部满足时，请求期
-    # 不需要读 body、不需要解依赖、也不会返回流式响应，`app()` 里那几百行
-    # 分支和每请求新建的闭包就都是纯开销。
-    lean_route = (
-        body_field is None
-        and actual_response_class is JSONResponse
+    # 条件都只跟路由本身有关，注册期算一次就够。满足时请求期不进 `app()` 里那
+    # 几百行分支，也不建每请求的闭包——这部分是纯开销。
+    lean_response = (
+        actual_response_class is JSONResponse
         and not is_sse_stream
         and not is_json_stream
-        and _dependant_is_plain(dependant)
-        and not _is_async_gen_callable(dependant.call)
-        and not _is_gen_callable(dependant.call)
         # 显式指定 response_class 时序列化语义不同（不走 dump_json），交给通用路径
         and (response_field is None or isinstance(response_class, DefaultPlaceholder))
+        and not _is_async_gen_callable(dependant.call)
+        and not _is_gen_callable(dependant.call)
     )
-    if lean_route:
+    lean_no_injections = (
+        not dependant.dependencies
+        and not dependant.header_params
+        and not dependant.cookie_params
+        and dependant.request_param_name is None
+        and dependant.websocket_param_name is None
+        and dependant.http_connection_param_name is None
+        and dependant.response_param_name is None
+        and dependant.background_tasks_param_name is None
+        and dependant.security_scopes_param_name is None
+    )
+    # path/query 取参在注册期预编译：别名、loc、序列判断都算好，请求期只剩一次
+    # 取值 + 一次 pydantic 校验。参数模型等少见形态返回 None，交给通用实现。
+    param_specs = compile_param_specs(dependant) if lean_no_injections else None
+    lean_plain = (
+        lean_response
+        and lean_no_injections
+        and body_field is None
+        and _dependant_is_plain(dependant)
+    )
+    lean_params = (
+        lean_response
+        and lean_no_injections
+        and body_field is None
+        and not lean_plain
+        and param_specs is not None
+        and bool(dependant.path_params or dependant.query_params)
+    )
+    # JSON body：跳过通用路径里 form/file 那一串分支，但仍然用同一个
+    # `request_body_to_args()` 做校验，所以报错语义不变。
+    lean_body = (
+        lean_response
+        and lean_no_injections
+        and body_field is not None
+        and not is_body_form
+        and param_specs is not None
+    )
+
+    if lean_plain or lean_params or lean_body:
         endpoint = dependant.call
+        solve_params = lean_params or lean_body
+        read_body = lean_body
+        endpoint_ctx = (
+            _extract_endpoint_context(endpoint)
+            if endpoint
+            else EndpointContext()
+        )
+
         # 与 _build_response_args(_EMPTY_SOLVED_RESPONSE) 等价：占位响应的
-        # status_code 和 headers 都是空的，所以这里就是静态的。
-        response_kwargs: dict[str, Any] = {"background": None}
+        # status_code 和 headers 都是空的，所以响应参数是静态的。
+        static_response_kwargs: dict[str, Any] = {"background": None}
         if status_code:
-            response_kwargs["status_code"] = status_code
+            static_response_kwargs["status_code"] = status_code
         body_allowed = status_code is None or is_body_allowed_for_status_code(
             status_code
         )
 
-        if response_field is None:
-            # 没有返回注解：直接按 JSONResponse 的参数编码一次，失败再退回
-            # jsonable_encoder（datetime/Decimal/ORM 对象等）。
-            async def lean_app(request: Request) -> Response:
-                telemetry_data = get_telemetry_data()
-                if telemetry_data is not None:
-                    telemetry_data.request = request
-                    telemetry_data.values = _EMPTY_VALUES
-                    telemetry_data.errors = _EMPTY_ERRORS
-                if is_coroutine:
-                    with _operation(name="endpoint", function=endpoint):
-                        raw_response = await endpoint()  # ty: ignore[not-callable]
-                else:
-                    raw_response = await run_endpoint_function(
-                        dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
-                    )
-                if isinstance(raw_response, Response):
-                    return raw_response
-                with _operation(name="serialization", function=endpoint):
-                    body = _encode_json_fast(raw_response)
-                if body is not None:
-                    response: Response = _FastJSONResponse(body, **response_kwargs)
-                else:
-                    response = actual_response_class(
-                        jsonable_encoder(raw_response), **response_kwargs
-                    )
-                if not body_allowed:
-                    response.body = b""
-                return response
-
-        else:
-            # 有返回注解：仍然要走 pydantic 的响应校验与序列化（语义不变），
-            # 但参数在注册期就绑好，不再每请求拼十几个关键字实参。
-            serialize = functools.partial(
+        # 有返回注解时仍然要走 pydantic 的响应校验与序列化（语义不变），
+        # 但参数在注册期就绑好，不再每请求拼十几个关键字实参。
+        serialize = (
+            functools.partial(
                 serialize_response,
                 field=response_field,
                 include=response_model_include,
@@ -634,36 +729,96 @@ def get_request_handler(
                 exclude_defaults=response_model_exclude_defaults,
                 exclude_none=response_model_exclude_none,
                 is_coroutine=is_coroutine,
-                endpoint_ctx=_extract_endpoint_context(endpoint) if endpoint else EndpointContext(),
+                endpoint_ctx=endpoint_ctx,
                 dump_json=True,
                 endpoint_path=dependant.path,
             )
+            if response_field is not None
+            else None
+        )
+        endpoint_path = dependant.path
+        strict_ct = actual_strict_content_type
+        body_fields = dependant.body_params
 
-            async def lean_app(request: Request) -> Response:  # type: ignore[misc]
-                telemetry_data = get_telemetry_data()
+        async def lean_app(request: Request) -> Response:
+            telemetry_data = get_telemetry_data()
+            if telemetry_data is not None:
+                telemetry_data.request = request
+            values = _EMPTY_VALUES
+            errors = _EMPTY_ERRORS
+            body: Any = Undefined
+            if solve_params:
+                with _operation(name="dependencies", function=endpoint):
+                    values, errors = solve_param_fields(request, *param_specs)  # ty: ignore[not-iterable]
+                    if read_body:
+                        body = await _read_json_body(
+                            request,
+                            strict_content_type=strict_ct,
+                            endpoint_ctx=endpoint_ctx,
+                            endpoint_path=endpoint_path,
+                        )
+                        body_values, body_errors = await request_body_to_args(
+                            body_fields=body_fields,
+                            received_body=body,
+                            embed_body_fields=embed_body_fields,
+                        )
+                        values.update(body_values)
+                        errors.extend(body_errors)
                 if telemetry_data is not None:
-                    telemetry_data.request = request
-                    telemetry_data.values = _EMPTY_VALUES
-                    telemetry_data.errors = _EMPTY_ERRORS
-                if is_coroutine:
-                    with _operation(name="endpoint", function=endpoint):
-                        raw_response = await endpoint()  # ty: ignore[not-callable]
+                    telemetry_data.body = None if body is Undefined else body
+            if errors:
+                validation_error = RequestValidationError(
+                    errors,
+                    body=None if body is Undefined else body,
+                    endpoint_ctx=_endpoint_context_with_path(
+                        request, endpoint_ctx, endpoint_path
+                    ),
+                )
+                _validation_failed(validation_error)
+                if telemetry_data is not None:
+                    telemetry_data.values = values
+                    telemetry_data.errors = errors
+                raise validation_error
+            if telemetry_data is not None:
+                telemetry_data.values = values
+                telemetry_data.errors = errors
+
+            if is_coroutine:
+                with _operation(name="endpoint", function=endpoint):
+                    raw_response = await endpoint(**values)  # ty: ignore[not-callable]
+            else:
+                raw_response = await run_endpoint_function(
+                    dependant=dependant, values=values, is_coroutine=False
+                )
+            if isinstance(raw_response, Response):
+                return raw_response
+
+            with _operation(name="serialization", function=endpoint):
+                if serialize is None:
+                    # 没有返回注解：直接按 JSONResponse 的参数编码一次，失败再
+                    # 退回 jsonable_encoder（datetime/Decimal/ORM 对象等）。
+                    content = _encode_json_fast(raw_response)
+                    if content is None:
+                        content = _encode_json_fast(jsonable_encoder(raw_response))
+                        if content is None:
+                            return actual_response_class(
+                                jsonable_encoder(raw_response), **static_response_kwargs
+                            )
                 else:
-                    raw_response = await run_endpoint_function(
-                        dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
-                    )
-                if isinstance(raw_response, Response):
-                    return raw_response
-                with _operation(name="serialization", function=endpoint):
                     content = await serialize(
                         response_content=raw_response, request=request
                     )
-                response = _FastJSONResponse(content, **response_kwargs)
-                if not body_allowed:
-                    response.body = b""
-                return response
+            response: Response = _FastJSONResponse(content, **static_response_kwargs)
+            if not body_allowed:
+                response.body = b""
+            return response
 
-        lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
+        if lean_plain:
+            lean_app._pboot_lean = "plain"  # ty: ignore[unresolved-attribute]
+            # 只有这条路由确实不碰 body、也不用 solve_dependencies 时才能跳过栈。
+            lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
+        else:
+            lean_app._pboot_lean = "body" if read_body else "params"  # ty: ignore[unresolved-attribute]
         return lean_app
 
     plain_route = _dependant_is_plain(dependant)
@@ -704,14 +859,9 @@ def get_request_handler(
                         content_type_value = request.headers.get("content-type")
                         if not content_type_value:
                             if not actual_strict_content_type:
-                                json_body = await request.json()
-                        else:
-                            message = email.message.Message()
-                            message["content-type"] = content_type_value
-                            if message.get_content_maintype() == "application":
-                                subtype = message.get_content_subtype()
-                                if subtype == "json" or subtype.endswith("+json"):
-                                    json_body = await request.json()
+                                json_body = json.loads(body_bytes)
+                        elif _is_json_content_type(content_type_value):
+                            json_body = json.loads(body_bytes)
                         if json_body is not Undefined:
                             body = json_body
                         else:

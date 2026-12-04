@@ -38,14 +38,19 @@ def build(extra_routes: int = 0):
 
 
 async def recv():
-    return {"type": "http.request", "body": b"", "more_body": False}
+    return {"type": "http.request", "body": CURRENT_BODY, "more_body": False}
 
 
 async def send(message):
     pass
 
 
-async def run_one(target, scope_factory, n):
+CURRENT_BODY = b""
+
+
+async def run_one(target, scope_factory, n, body=b""):
+    global CURRENT_BODY
+    CURRENT_BODY = body
     for _ in range(200):
         await target(scope_factory(), recv, send)
     t = time.perf_counter()
@@ -63,19 +68,19 @@ async def main():
     body = json.dumps({"hello": "world", "n": 1}).encode()
 
     targets = {
-        "GET /json": (app_small, lambda: make_scope("/json")),
-        "GET /typed (-> dict)": (app_small, lambda: make_scope("/typed")),
-        "GET /items/123": (app_small, lambda: make_scope("/items/123")),
-        "POST /echo": (app_small, lambda: make_scope("/echo", "POST", body)),
-        "GET /missing (404)": (app_small, lambda: make_scope("/missing")),
-        "GET /json (200 routes)": (app_big, lambda: make_scope("/json")),
+        "GET /json": (app_small, lambda: make_scope("/json"), b""),
+        "GET /typed (-> dict)": (app_small, lambda: make_scope("/typed"), b""),
+        "GET /items/123": (app_small, lambda: make_scope("/items/123"), b""),
+        "POST /echo": (app_small, lambda: make_scope("/echo", "POST", body), body),
+        "GET /missing (404)": (app_small, lambda: make_scope("/missing"), b""),
+        "GET /json (200 routes)": (app_big, lambda: make_scope("/json"), b""),
     }
 
     best = {name: float("inf") for name in targets}
     gc.disable()
     for _ in range(rounds):
-        for name, (app, factory) in targets.items():
-            value = await run_one(app, factory, n)
+        for name, (app, factory, payload) in targets.items():
+            value = await run_one(app, factory, n, payload)
             best[name] = min(best[name], value)
     gc.enable()
 

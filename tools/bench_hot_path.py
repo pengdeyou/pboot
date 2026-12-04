@@ -60,6 +60,16 @@ def _make_handler(index: int):
 
 
 def make_scope(path: str, method: str = "GET", body: bytes = b"") -> dict:
+    headers = [
+        (b"host", b"bench"),
+        (b"user-agent", b"bench/1.0"),
+        (b"accept", b"*/*"),
+    ]
+    if body:
+        # 少了 content-type 会被当成 text/plain，JSON 接口直接走 422 错误路径，
+        # 量到的就不是 body 解析的开销了。
+        headers.append((b"content-type", b"application/json"))
+        headers.append((b"content-length", str(len(body)).encode()))
     return {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -70,11 +80,7 @@ def make_scope(path: str, method: str = "GET", body: bytes = b"") -> dict:
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [
-            (b"host", b"bench"),
-            (b"user-agent", b"bench/1.0"),
-            (b"accept", b"*/*"),
-        ],
+        "headers": headers,
         "client": ("127.0.0.1", 12345),
         "server": ("127.0.0.1", 8000),
     }

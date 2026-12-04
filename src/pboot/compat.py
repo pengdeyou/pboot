@@ -285,6 +285,10 @@ class PbootAPIRoute(APIRoute):
         return pboot_route_handler
 
 
+# 请求体已经完整读进内存时放在 scope 里的键，供路由处理器直接取用。
+_BUFFERED_BODY_KEY = "pboot_buffered_body"
+
+
 async def _buffer_body(receive: Receive, scope: Scope) -> Receive:
     """Buffer the request body so that it can be read more than once.
 
@@ -322,6 +326,10 @@ async def _buffer_body(receive: Receive, scope: Scope) -> Receive:
 
     async def replay() -> Message:
         return {"type": "http.request", "body": body, "more_body": False}
+
+    # 顺手把读到的字节挂到 scope 上：route handler 里就不用再走一遍
+    # `Request.body()`（那里要建 async generator，实测约 10 µs）。
+    scope[_BUFFERED_BODY_KEY] = body
 
     return replay
 

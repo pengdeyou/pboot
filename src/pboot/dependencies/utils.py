@@ -978,6 +978,80 @@ def _request_param_model_to_args(
 _PARAM_ARG_SPEC_CACHE: dict[int, tuple[ModelField, Any, Any, Any]] = {}
 
 
+def compile_param_specs(
+    dependant: Dependant,
+) -> tuple[
+    tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+    tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+] | None:
+    """预编译 path/query 取参所需的 (字段, 别名, loc) 三元组。
+
+    只覆盖"普通标量/序列参数、无参数模型、单别名"的情形——这正是绝大多数路由。
+    `request_params_to_args()` 每次请求都要重新解析别名、查缓存、分派 model 分支，
+    这些工作在注册期就能算好。任何不满足前提的路由返回 None，仍走通用实现。
+    """
+    path_specs = _compile_param_specs(dependant.path_params)
+    if path_specs is None:
+        return None
+    query_specs = _compile_param_specs(dependant.query_params)
+    if query_specs is None:
+        return None
+    return path_specs, query_specs
+
+
+def _compile_param_specs(
+    fields: Sequence[ModelField],
+) -> tuple[tuple[ModelField, str, tuple[str, ...]], ...] | None:
+    if not fields:
+        return ()
+    specs: list[tuple[ModelField, str, tuple[str, ...]]] = []
+    for field in fields:
+        if _get_param_model(field) is not None:
+            return None
+        aliases = _get_param_aliases(field)
+        # 多别名时选哪个取决于请求里出现了哪个键，交给通用实现判断。
+        if not aliases or len(aliases) != 1:
+            return None
+        _, alias = aliases[0]
+        field_info = field.field_info
+        specs.append((field, alias, (field_info.in_.value, alias)))  # ty: ignore[unresolved-attribute]
+    return tuple(specs)
+
+
+def solve_param_fields(
+    request: Request,
+    path_specs: tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+    query_specs: tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+) -> tuple[dict[str, Any], list[Any]]:
+    """`compile_param_specs()` 对应的请求期实现，语义与 `request_params_to_args()` 一致。"""
+    values: dict[str, Any] = {}
+    errors: list[Any] = []
+    if path_specs:
+        received = request.path_params
+        for field, alias, loc in path_specs:
+            v_, errors_ = _validate_value_with_model_field(
+                field=field, value=received.get(alias, Undefined), values=values, loc=loc
+            )
+            if errors_:
+                errors.extend(errors_)
+            else:
+                values[field.name] = v_
+    if query_specs:
+        received = request.query_params
+        for field, alias, loc in query_specs:
+            v_, errors_ = _validate_value_with_model_field(
+                field=field,
+                value=_get_multidict_value(field, received, alias=alias),
+                values=values,
+                loc=loc,
+            )
+            if errors_:
+                errors.extend(errors_)
+            else:
+                values[field.name] = v_
+    return values, errors
+
+
 def request_params_to_args(
     fields: Sequence[ModelField],
     received_params: Mapping[str, Any] | QueryParams | Headers,

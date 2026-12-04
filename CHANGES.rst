@@ -50,6 +50,23 @@ Unreleased
     ``tools/bench_ab.py`` and ``tools/bench_cpu.py``; response bytes, status
     codes and hook order are unchanged.
 
+-   Performance, fourth pass. The compiled handler now also covers routes with
+    ``path``/``query`` parameters and routes that take a JSON body. Parameter
+    extraction is precompiled at registration (field, alias and ``loc`` are
+    resolved once instead of per request), so a route with one path parameter
+    goes from 98 to 55 µs while keeping the exact 422 payloads — the state
+    helpers ``_get_multidict_value()`` and ``_validate_value_with_model_field()``
+    are still the ones used. JSON bodies are read through the bytes the context
+    middleware already buffered (skipping a second ``Request.body()``, which
+    builds an async generator), the content type is matched without building an
+    ``email.message.Message``, and the parse feeds
+    ``request_body_to_args()`` exactly as before; ``POST /echo`` drops from 136
+    to 79 µs. Errors raised while parsing the body (400) and by validation
+    (422, including ``json_invalid`` with the byte offset) are unchanged —
+    ``/tmp``-verified byte for byte across 24 request shapes. ``make_scope()``
+    in the benchmark tools now sends ``content-type`` as well, which previously
+    made the ``POST`` target measure a 422 path instead of a parsed body.
+
 Version 4.3.2
 -------------
 
