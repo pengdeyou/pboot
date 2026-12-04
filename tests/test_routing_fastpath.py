@@ -38,7 +38,7 @@ def test_static_route_wins_when_registered_first(app, client):
 
 
 def test_mount_precedes_same_prefix_route(app, client):
-    inner = Pboot("inner")
+    inner = Pboot("inner", flask_context=True)
 
     @inner.get("/ping")
     async def ping():

@@ -10,7 +10,6 @@ from starlette.datastructures import State
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.middleware.exceptions import ExceptionMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
@@ -34,8 +33,8 @@ from pboot.exceptions import (
     RequestValidationError,
     WebSocketRequestValidationError,
 )
-from pboot.middleware.asyncexitstack import AsyncExitStackMiddleware
-from pboot.middleware.exceptions import FastExceptionMiddleware
+from pboot.middleware.errors import ServerErrorTelemetryMiddleware
+from pboot.middleware.exceptions import ExceptionExitStackMiddleware
 from pboot.openapi.docs import (
     get_redoc_html,
     get_swagger_ui_html,
@@ -44,15 +43,20 @@ from pboot.openapi.docs import (
 from pboot.openapi.utils import get_openapi
 from pboot.params import Depends
 from pboot.telemetry import TelemetryConfig
-from pboot.telemetry._asgi import (
-    ExceptionTelemetryMiddleware,
-    NativeTelemetry,
-    _legacy_otel,
-)
+from pboot.telemetry._asgi import NativeTelemetry, _legacy_otel
 from pboot.types import DecoratedCallable, IncEx
 from pboot.utils import generate_unique_id
 
 AppType = TypeVar("AppType", bound="Pboot")
+
+
+def _iter_routes(routes):
+    """递归展开路由（``include_router`` 会生成嵌套的 ``_IncludedRouter``）。"""
+    for route in routes:
+        yield route
+        inner = getattr(route, "routes", None)
+        if inner:
+            yield from _iter_routes(inner)
 
 
 class Pboot(PbootCompatMixin, Starlette):
@@ -929,19 +933,19 @@ class Pboot(PbootCompatMixin, Starlette):
 
                 That context is what makes `pboot.ctx`, `g`, the `request` proxy,
                 `before_request`/`after_request` hooks and sessions work, and it
-                costs roughly 11 µs of CPU per request. Pass `False` for an
-                application that is pure Pboot / FastAPI style and wants that CPU
-                back; Flask-style routes, request hooks and sessions are then
-                unavailable (registering one raises `RuntimeError`).
+                costs roughly 11 µs of CPU per request, so it is **off by
+                default**. Turn it on for an application that uses Flask-style
+                routes, request hooks, blueprints or sessions; without it
+                registering one raises `RuntimeError`.
 
                 **Example**
 
                 ```python
-                app = Pboot(flask_context=False)
+                app = Pboot(flask_context=True)
                 ```
                 """
             ),
-        ] = True,
+        ] = False,
     ) -> None:
         self.import_name = import_name
         self.max_body_size = max_body_size
@@ -1114,6 +1118,8 @@ class Pboot(PbootCompatMixin, Starlette):
             static_url_path=static_url_path,
             flask_context=flask_context,
         )
+        # 让路由注册知道 ctx 是否开启：关闭时注册完就把兼容层包装器摘掉。
+        self.router._pboot_flask_context = self.flask_context
 
     @property
     def debug(self) -> bool:
@@ -1173,10 +1179,22 @@ class Pboot(PbootCompatMixin, Starlette):
                 exception_handlers[key] = value
 
         body_size_limit = self._body_size_limit()
+        if not self.flask_context:
+            # ctx 关闭时兼容层包装器什么都不做，纯属每请求一层多余 await，摘掉。
+            for _route in _iter_routes(getattr(self.router, "routes", ())):
+                _strip = getattr(_route, "_pboot_use_direct_handler", None)
+                if _strip is not None:
+                    _strip()
+
         middleware = (
             [
-                Middleware(ServerErrorMiddleware, handler=error_handler, debug=debug),
-                Middleware(ExceptionTelemetryMiddleware),
+                # 原来这里是 ServerErrorMiddleware + ExceptionTelemetryMiddleware
+                # 两层，紧挨着且都只包一层 send，合并成一层。
+                Middleware(
+                    ServerErrorTelemetryMiddleware,
+                    handler=error_handler,
+                    debug=debug,
+                ),
             ]
             + (
                 [Middleware(AppBodyLimitMiddleware, max_body_size=body_size_limit)]
@@ -1185,8 +1203,9 @@ class Pboot(PbootCompatMixin, Starlette):
             )
             + self.user_middleware
             + [
+                # ExceptionMiddleware 与 AsyncExitStackMiddleware 合并成一层。
                 Middleware(
-                    FastExceptionMiddleware,
+                    ExceptionExitStackMiddleware,
                     handlers=exception_handlers,
                     debug=debug,
                 ),
@@ -1209,7 +1228,6 @@ class Pboot(PbootCompatMixin, Starlette):
                 # user middlewares, the same context is used.
                 # This is currently not needed, only for closing files, but used to be
                 # important when dependencies with yield were closed here.
-                Middleware(AsyncExitStackMiddleware),
             ]
         )
 
@@ -1432,6 +1450,12 @@ class Pboot(PbootCompatMixin, Starlette):
             max_body_size=max_body_size,
             form_limits=form_limits,
         )
+        if not self.flask_context:
+            routes = getattr(self.router, "routes", None)
+            if routes:
+                _strip = getattr(routes[-1], "_pboot_use_direct_handler", None)
+                if _strip is not None:
+                    _strip()
 
     def frontend(
         self,

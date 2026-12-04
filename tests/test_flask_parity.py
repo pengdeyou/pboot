@@ -58,7 +58,7 @@ def flask_app():
 
 @pytest.fixture()
 def pboot_app():
-    app = Pboot(__name__)
+    app = Pboot(__name__, flask_context=True)
     app.config["SECRET_KEY"] = "test key"
 
     @app.route("/hello/<name>")

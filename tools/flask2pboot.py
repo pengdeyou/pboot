@@ -451,7 +451,32 @@ class Migrator(ast.NodeVisitor):
                 self._handled.add(id(func))
                 self._handled.add(id(node))
 
+        # Flask(...) 迁移后是 Pboot(...)。新版本默认不再压 Flask 请求上下文，
+        # 而迁移过来的应用全都依赖它（路由、钩子、session），所以这里补上。
+        self._add_flask_context(node)
         self.generic_visit(node)
+
+    def _add_flask_context(self, node: ast.Call) -> None:
+        func = node.func
+        name = func.id if isinstance(func, ast.Name) else None
+        if name not in {"Flask", "Pboot"}:
+            return
+        if any(kw.arg == "flask_context" for kw in node.keywords):
+            return
+        start, end = self.offsets.span(node)
+        close = end - 1  # 调用末尾的 ')'
+        i = close - 1
+        while i > start and self.source[i] in " \t\r\n":
+            i -= 1
+        # 最后一个实参后面已经有逗号时不能再补一个，否则 f(a, , b=1) 不合法。
+        text = " flask_context=True" if self.source[i] == "," else ", flask_context=True"
+        self.report.edits.append(
+            Edit(close, close, text, "补上 flask_context=True（Flask 风格应用需要）")
+        )
+        self.report.note_manual(
+            f"第 {node.lineno} 行：已补上 flask_context=True，"
+            "纯 FastAPI 风格的应用可以删掉它换回性能"
+        )
 
     # -- 其它 -------------------------------------------------------------
 

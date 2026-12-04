@@ -335,7 +335,7 @@ def test_subclassing(app):
     class MyPboot(Pboot):
         pass
 
-    my_app = MyPboot(__name__)
+    my_app = MyPboot(__name__, flask_context=True)
     assert my_app.name == __name__
     assert isinstance(my_app.config, dict)
 
@@ -354,7 +354,7 @@ def test_static_files(tmp_dir):
     static.mkdir()
     (static / "file.txt").write_text("static content", encoding="utf-8")
 
-    app = Pboot("pboot_test")
+    app = Pboot("pboot_test", flask_context=True)
     app.app_root_path = str(tmp_dir)
     app._register_static_route()
 

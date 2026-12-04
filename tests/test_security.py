@@ -101,7 +101,7 @@ def test_max_content_length_is_enforced(app, client):
 
 
 def test_max_body_size_argument_wins_over_config():
-    application = Pboot("pboot_security", max_body_size=4096)
+    application = Pboot("pboot_security", flask_context=True, max_body_size=4096)
     application.config["MAX_CONTENT_LENGTH"] = 64
 
     @application.post("/echo")
@@ -126,7 +126,7 @@ def test_debug_setting_is_honoured(app):
 
 
 def test_session_without_secret_key_fails_on_write():
-    application = Pboot("pboot_security")
+    application = Pboot("pboot_security", flask_context=True)
 
     @application.route("/set")
     async def set_value():

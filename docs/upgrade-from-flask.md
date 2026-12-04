@@ -15,8 +15,11 @@ app = Flask(__name__)
 
 # 之后
 from pboot import Pboot
-app = Pboot(__name__)
+app = Pboot(__name__, flask_context=True)
 ```
+
+`flask_context=True` 不能漏：Flask 风格的路由、`request` 代理、`g`、钩子、
+session 都靠它。`flask2pboot` 工具会自动补上这个参数。
 
 剩下的机械改动（`request.form` 变异步、函数变 `async def`）交给
 Pboot 仓库里的 `tools/flask2pboot.py` 工具自动改。

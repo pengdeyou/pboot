@@ -1,5 +1,18 @@
 # 上下文与会话
 
+## 先决定要不要请求上下文
+
+Flask 风格的请求上下文是**按需开启**的，因为它每请求要多花约 11 µs：
+
+```python
+app = Pboot(__name__)                     # 默认不开：`@app.get`、`Depends` 照常可用
+app = Pboot(__name__, flask_context=True)  # 需要 request 代理、g、钩子、session 时
+```
+
+不开的时候 `pboot.request`、`g`、`session`、`before_request`/`after_request`、
+蓝图和 `@app.route` 都不可用，注册它们会直接抛 `RuntimeError`，不会留到线上
+才出问题。
+
 ## 应用上下文
 
 应用上下文里放着当前应用与全局对象。请求处理期间会自动压栈，

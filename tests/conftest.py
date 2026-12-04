@@ -26,7 +26,8 @@ def _standard_os_environ(monkeypatch):
 
 @pytest.fixture
 def app():
-    app = Pboot("pboot_test")
+    # 这个 fixture 给 Flask 风格测试用，显式打开请求上下文。
+    app = Pboot("pboot_test", flask_context=True)
     app.config.update(TESTING=True, SECRET_KEY="test key")
     return app
 

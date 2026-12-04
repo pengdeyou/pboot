@@ -458,7 +458,7 @@ def test_cli_examples(tmp_dir, monkeypatch):
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
         "from pboot import Pboot\n\n"
-        "app = Pboot(__name__)\n\n"
+        "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.cli.command()\n"
         "def seed():\n"
         '    """填充数据库。"""\n'
@@ -683,8 +683,7 @@ def test_template_and_static_folder_arguments(tmp_dir):
     (tmp_dir / "static").mkdir()
     (tmp_dir / "static" / "a.css").write_text("body{}", encoding="utf-8")
 
-    application = Pboot(
-        "pboot_docs_example",
+    application = Pboot("pboot_docs_example", flask_context=True,
         template_folder=str(tmp_dir / "templates"),
         static_folder=str(tmp_dir / "static"),
         static_url_path="/assets",
@@ -724,7 +723,7 @@ def test_upgrade_from_fastapi_minimal(app, client):
     def get_token() -> str:
         return "demo-token"
 
-    application = Pboot(title="订单服务")
+    application = Pboot(flask_context=True, title="订单服务")
 
     @application.get("/orders/{order_id}", response_model=Order)
     async def read_order(order_id: int, token: str = Depends(get_token)) -> Order:
@@ -815,7 +814,7 @@ def test_upgrade_from_fastapi_lifespan():
         yield
         events.append("shutdown")
 
-    application = Pboot(lifespan=lifespan)
+    application = Pboot(flask_context=True, lifespan=lifespan)
 
     with application.test_client() as client:
         client.get("/")
@@ -846,7 +845,7 @@ def test_upgrade_from_fastapi_static_folder(tmp_dir):
     static.mkdir()
     (static / "app.css").write_text("body{}", encoding="utf-8")
 
-    application = Pboot("pboot_docs", static_folder=str(static))
+    application = Pboot("pboot_docs", flask_context=True, static_folder=str(static))
 
     with application.test_client() as client:
         resp = client.get("/static/app.css")
@@ -867,7 +866,7 @@ def test_upgrade_from_fastapi_static_conflict(tmp_dir):
     other.mkdir()
     (other / "b.css").write_text("B", encoding="utf-8")
 
-    application = Pboot("pboot_docs", static_folder=str(static))
+    application = Pboot("pboot_docs", flask_context=True, static_folder=str(static))
     application.mount("/static", StaticFiles(directory=str(other)), name="custom")
 
     with application.test_client() as client:
@@ -885,7 +884,7 @@ def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
     other.mkdir()
     (other / "b.css").write_text("B", encoding="utf-8")
 
-    application = Pboot("pboot_docs", static_folder=None)
+    application = Pboot("pboot_docs", flask_context=True, static_folder=None)
     assert application.static_folder is None
 
     application.mount("/static", StaticFiles(directory=str(other)), name="static")

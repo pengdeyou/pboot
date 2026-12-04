@@ -19,13 +19,17 @@ $ pip install -U "pboot[standard]"
 ```python
 from pboot import Pboot
 
-app = Pboot(__name__)
+app = Pboot(__name__, flask_context=True)
 
 
 @app.route("/")
 async def index():
     return "Hello, Pboot!"
 ```
+
+`@app.route` 是 Flask 风格写法，需要请求上下文，所以要显式传
+`flask_context=True`；纯 FastAPI 风格的应用（`@app.get`）不用开，能省下
+约 11 µs 的每请求开销。
 
 启动：
 

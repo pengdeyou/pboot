@@ -189,6 +189,53 @@ Unreleased
     ``POST /echo`` from 42.0 to 40.8 µs with ``flask_context=False``; with the
     Flask context enabled ``/json`` goes from 26.0 to 24.8 µs.
 
+-   ``flask_context`` now defaults to ``False``. The Flask request context is
+    what ``pboot.ctx``, ``g``, the ``request`` proxy, the request hooks and the
+    sessions are built on, and it costs about 11 µs of CPU per request; an
+    application that only uses the Pboot / FastAPI style API should not pay for
+    it by default. **This changes behaviour** for a project that relies on the
+    Flask API without passing the flag: create the application with
+    ``Pboot(flask_context=True)`` (``tools/flask2pboot.py`` now adds the flag to
+    every ``Flask(...)``/``Pboot(...)`` call it rewrites, and the generated
+    note says the flag can be dropped again once the Flask style API is gone).
+    A Flask style route or a request hook registered on such an app raises
+    ``RuntimeError`` instead of silently doing nothing. Same-machine,
+    alternating A/B on one core: ``/json`` 20.4 → 8.8 µs, ``-> dict``
+    25.4 → 13.2 µs, ``/items/{id}`` 37.5 → 23.2 µs, ``POST /echo`` 79.0 →
+    68.8 µs, a plain 404 33.9 → 22.2 µs. ``tests/`` is 381 green after the
+    flag was flipped everywhere it was implicitly relied on.
+
+-   Performance, thirteenth pass. The middleware stack had four built-in
+    layers, each of which only wrapped one ``send`` callable and one
+    ``try``/``except``. The two adjacent outer layers (``ServerErrorMiddleware``
+    and the telemetry recorder) are now a single
+    ``ServerErrorTelemetryMiddleware``, and the two adjacent inner layers
+    (``ExceptionMiddleware`` and ``AsyncExitStackMiddleware``) are a single
+    ``ExceptionExitStackMiddleware``: two fewer coroutine frames, two fewer
+    ``send`` wrappers and two fewer awaits per request. The layering they
+    straddle is kept on purpose — an exception raised by a *user* middleware
+    still reaches the 500 branch and not the exception handlers, which is what
+    ``tests/test_core_middleware.py`` pins, together with the handler lookup,
+    the thread-pool dispatch for synchronous handlers, the "response already
+    started" error, the traceback cleanup and the file stack being closed after
+    the response body was sent (also in ``tests/test_lazy_exit_stack.py``).
+    Single core, alternating A/B at the same load: ``/json`` 11.2 → 9.6 µs,
+    ``/items/{id}`` 26.8 → 24.8 µs. ``tests/`` is 389 green, and the 24 body
+    shapes plus the 29 parameter shapes still match the recorded baseline byte
+    for byte.
+
+-   Performance, fourteenth pass. With ``flask_context=False`` the per-route
+    compat wrapper had nothing left to do (eleventh pass made it return
+    straight into the compiled handler), but it still cost one coroutine
+    creation and one await per request. The route now keeps the unwrapped
+    handler at registration and swaps its ASGI app for one built directly on
+    it, so the wrapper is not entered at all; the swap happens when the route
+    is registered and, for routes pulled in through ``include_router()``, on
+    the first middleware stack build, and it is skipped for
+    ``flask_context=True`` where the wrapper is what runs the Flask hooks.
+    Single core: ``/json`` 9.9 → 9.3 µs, ``POST /echo`` 67.8 → 66.3 µs.
+    ``tests/test_core_middleware.py`` pins both modes.
+
 Version 4.3.2
 -------------
 

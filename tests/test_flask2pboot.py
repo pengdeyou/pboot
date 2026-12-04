@@ -84,7 +84,8 @@ def test_imports_are_rewritten(f2p):
 
     assert "import pboot" in new_source
     assert "from pboot import Pboot, Blueprint" in new_source
-    assert "flask" not in new_source.replace("Pboot", "")
+    # 允许出现迁移工具补上的 flask_context=True，其余 flask 字样都不该留下。
+    assert "flask" not in new_source.replace("Pboot", "").replace("flask_context", "")
     assert report.changed
 
 
@@ -92,6 +93,9 @@ def test_app_class_is_renamed(f2p):
     new_source, _ = migrate(f2p, FLASK_SAMPLE)
 
     assert "app = Pboot(__name__" in new_source
+    # 迁移后的应用依赖 Flask 请求上下文，工具必须显式打开它。
+    pboot_call = new_source.split("app = Pboot(", 1)[1].split("\n", 1)[0]
+    assert "flask_context=True" in pboot_call
     assert "Flask(" not in new_source
 
 

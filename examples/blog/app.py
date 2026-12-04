@@ -40,6 +40,8 @@ def create_app(
         title="Pboot 博客示例",
         version="1.0.0",
         description="演示 Pboot 4.0 的完整用法",
+        # 示例用 Flask 风格路由和钩子，需要请求上下文（默认关闭）。
+        flask_context=True,
     )
     app.config.update(
         SECRET_KEY=os.environ.get("PBOOT_SECRET_KEY", "dev-secret-change-me"),

@@ -110,7 +110,7 @@ def test_app_cli_command_runs_from_the_cli(tmp_dir, monkeypatch):
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
         "from pboot import Pboot\n\n"
-        "app = Pboot(__name__)\n\n"
+        "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.cli.command()\n"
         "def ping():\n"
         '    """A custom command."""\n'

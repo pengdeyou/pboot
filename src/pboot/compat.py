@@ -238,6 +238,8 @@ class PbootAPIRoute(APIRoute):
         # 把"这条路由不需要 request/function 两个 AsyncExitStack"的判断透传出去，
         # 否则外层 request_response 会照样每请求建两个栈。
         needs_stacks = getattr(original_route_handler, "_pboot_needs_stacks", True)
+        # 留着没有包装的原始处理器，flask_context 关掉时可以把下面这层包装整个拆掉。
+        self._pboot_raw_handler = original_route_handler
 
         async def pboot_route_handler(request: StarletteRequest) -> Response:
             response: Response | None = None
@@ -298,6 +300,30 @@ class PbootAPIRoute(APIRoute):
 
         pboot_route_handler._pboot_needs_stacks = needs_stacks  # ty: ignore[unresolved-attribute]
         return pboot_route_handler
+
+    def _pboot_use_direct_handler(self) -> bool:
+        """把上面那层兼容包装器整个摘掉，直接走处理器本身。
+
+        只有 ``flask_context=False`` 时才成立：那个模式下钩子、蓝图、
+        ``after_this_request`` 的注册入口都被挡住，包装器里除了
+        ``return await original_route_handler(request)`` 什么都不做，
+        但它仍要付一次协程创建 + 一层 await 的钱。
+
+        返回是否真的换过（幂等，重复调用直接跳过）。
+        """
+        if getattr(self, "_pboot_direct", False):
+            return False
+        raw = getattr(self, "_pboot_raw_handler", None)
+        if raw is None:  # pragma: no cover - 自定义 route 覆写了 get_route_handler
+            return False
+        from .routing import request_response, wrap_app_with_body_limit
+
+        self.app = wrap_app_with_body_limit(
+            request_response(raw, stacks=getattr(raw, "_pboot_needs_stacks", True)),
+            getattr(self, "max_body_size", None),
+        )
+        self._pboot_direct = True
+        return True
 
 
 # 请求体已经完整读进内存时放在 scope 里的键，供路由处理器直接取用。
@@ -783,10 +809,9 @@ class PbootCompatMixin:
         """`flask_context=False` 的应用不能注册 Flask 风格的入口。"""
         if not getattr(self, "flask_context", True):
             raise RuntimeError(
-                f"{feature} needs the Flask request context, but this app was "
-                "created with flask_context=False. Drop that argument (or set "
-                "it to True) to use Flask-style routes, request hooks and "
-                "sessions."
+                f"{feature} needs the Flask request context. Create the "
+                "application with Pboot(flask_context=True) to use Flask-style "
+                "routes, request hooks and sessions."
             )
 
     def route(self, rule: str, **options: t.Any) -> t.Callable[[t.Any], t.Any]:

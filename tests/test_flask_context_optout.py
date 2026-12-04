@@ -49,8 +49,21 @@ def test_request_hooks_are_rejected() -> None:
             return None
 
 
-def test_default_keeps_the_flask_context() -> None:
+def test_default_is_off_and_flask_api_is_unavailable() -> None:
+    """默认不再压 Flask 请求上下文：省 11 µs，代价是 Flask 入口要显式开启。"""
     app = Pboot()
+
+    assert app.flask_context is False
+
+    with pytest.raises(RuntimeError, match="flask_context"):
+
+        @app.route("/legacy")
+        def legacy() -> str:  # pragma: no cover - never registered
+            return "legacy"
+
+
+def test_opt_in_restores_the_flask_api() -> None:
+    app = Pboot(flask_context=True)
 
     assert app.flask_context is True
 

@@ -20,7 +20,7 @@ def app_module(tmp_dir, monkeypatch):
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
         "from pboot import Pboot\n\n"
-        "app = Pboot(__name__)\n\n"
+        "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.route('/')\n"
         "async def index():\n"
         "    return 'index'\n",
@@ -147,7 +147,7 @@ def test_cli_loads_app_from_current_directory(tmp_dir, monkeypatch):
     """``pboot --app app run`` 要能加载当前目录下的 app.py。"""
     (tmp_dir / "app.py").write_text(
         "from pboot import Pboot\n\n"
-        "app = Pboot(__name__)\n\n"
+        "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.route('/')\n"
         "async def index():\n"
         "    return 'index'\n",

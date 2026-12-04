@@ -81,3 +81,86 @@ class FastExceptionMiddleware(ExceptionMiddleware):
                 await response(scope, receive, sender)
             # 复用的异常实例会跨请求累积 traceback，处理完就摘掉。
             exc.__traceback__ = None
+
+class ExceptionExitStackMiddleware(FastExceptionMiddleware):
+    """``FastExceptionMiddleware`` 与 ``AsyncExitStackMiddleware`` 合并成一层。
+
+    两层在栈里相邻（都在用户中间件之内），各只做「try/except + 收尾」，
+    合并后每请求少一次协程调用。收尾时机不变：栈仍然在异常向上传播时、
+    以及正常响应（含流式响应）全部发完之后关闭。
+
+    ``scope["pboot_middleware_astack"]`` 依旧只放一个 ``None`` 占位，真正要
+    关文件（表单上传）时由路由处理器自己建。
+    """
+
+    def __init__(
+        self,
+        app,
+        handlers=None,
+        debug: bool = False,
+        context_name: str = "pboot_middleware_astack",
+    ) -> None:
+        super().__init__(app, handlers=handlers, debug=debug)
+        self.context_name = context_name
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+
+        exception_handlers = self._exception_handlers
+        status_handlers = self._status_handlers
+        scope["starlette.exception_handlers"] = (exception_handlers, status_handlers)
+
+        stack_key = self.context_name
+        scope[stack_key] = None
+        response_started = False
+
+        async def sender(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, sender)
+        except BaseException as exc:  # noqa: BLE001 - 退出回调可以抑制异常
+            stack = scope[stack_key]
+            if stack is not None and await stack.__aexit__(
+                type(exc), exc, exc.__traceback__
+            ):
+                return
+            if not isinstance(exc, Exception):
+                raise
+            handler = None
+            if isinstance(exc, HTTPException):
+                handler = status_handlers.get(exc.status_code)
+            if handler is None:
+                handler = _lookup_exception_handler(exception_handlers, exc)
+            if handler is None:
+                raise
+            if response_started:
+                raise RuntimeError(
+                    "Caught handled exception, but response already started."
+                ) from exc
+
+            if scope["type"] == "http":
+                conn: Request | WebSocket = Request(scope, receive, send)
+            else:
+                conn = WebSocket(scope, receive, send)
+
+            if is_async_callable(handler):
+                response = await handler(conn, exc)
+            else:
+                response = await run_in_threadpool(handler, conn, exc)
+            if response is not None:
+                await response(scope, receive, sender)
+            exc.__traceback__ = None
+        else:
+            stack = scope[stack_key]
+            if stack is not None:
+                await stack.__aexit__(None, None, None)
+
+
+# 兼容：老名字继续指向原来的独立实现。
+__all__ = ["FastExceptionMiddleware", "ExceptionExitStackMiddleware"]

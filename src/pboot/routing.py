@@ -3914,6 +3914,11 @@ class APIRouter(routing.Router):
             **route_options,
         )
         self.routes.append(route)
+        if not getattr(self, "_pboot_flask_context", True):
+            # ctx 关闭时兼容层包装器是纯开销，注册完立刻摘掉。
+            _strip = getattr(route, "_pboot_use_direct_handler", None)
+            if _strip is not None:
+                _strip()
         self._mark_routes_changed()
 
     def api_route(

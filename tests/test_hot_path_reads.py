@@ -12,7 +12,7 @@ from pboot.testclient import TestClient
 
 
 def test_hooks_registered_after_routes_still_apply():
-    app = Pboot()
+    app = Pboot(flask_context=True)
 
     @app.get("/a")
     async def a():
@@ -51,7 +51,7 @@ def test_without_hooks_request_is_untouched():
 def test_after_this_request_still_runs_without_hooks():
     from pboot import after_this_request
 
-    app = Pboot()
+    app = Pboot(flask_context=True)
 
     @app.get("/b")
     async def b():
@@ -69,7 +69,7 @@ def test_after_this_request_still_runs_without_hooks():
 
 
 def test_flask_route_automatic_options():
-    app = Pboot()
+    app = Pboot(flask_context=True)
 
     @app.route("/c", methods=["GET"])
     def c():
