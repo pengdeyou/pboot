@@ -71,3 +71,4 @@ nav:
   - 安全: security.md
   - API 速查: reference.md
   - 从 Flask 迁移: migration-from-flask.md
+  - 从 FastAPI 升级: upgrade-from-fastapi.md

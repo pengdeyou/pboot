@@ -901,23 +901,25 @@ class Pboot(PbootCompatMixin, Starlette):
             str | os.PathLike[str] | None,
             Doc(
                 "The folder with the templates of the application, relative to the "
-                "root path of the application. Defaults to `templates`."
+                "root path of the application. Defaults to `templates`. "
+                "Pass `None` to disable the template folder."
             ),
-        ] = None,
+        ] = "templates",
         static_folder: Annotated[
             str | os.PathLike[str] | None,
             Doc(
                 "The folder with the static files of the application, relative to "
-                "the root path of the application. Defaults to `static`."
+                "the root path of the application. Defaults to `static`. "
+                "Pass `None` to disable the static folder."
             ),
-        ] = None,
+        ] = "static",
         static_url_path: Annotated[
             str | None,
             Doc(
                 "The URL prefix the static files are served from. "
                 "Defaults to `/static`."
             ),
-        ] = None,
+        ] = "/static",
     ) -> None:
         self.import_name = import_name
         self.max_body_size = max_body_size
@@ -5115,6 +5117,26 @@ class Pboot(PbootCompatMixin, Starlette):
         [Pboot docs for Lifespan Events](https://pboot.tiangolo.com/advanced/events/#alternative-events-deprecated).
         """
         return self.router.on_event(event_type)  # ty: ignore[deprecated]
+
+    def add_event_handler(
+        self,
+        event_type: Annotated[
+            str,
+            Doc(
+                """
+                The type of event. `startup` or `shutdown`.
+                """
+            ),
+        ],
+        func: Callable[[], Any],
+    ) -> None:
+        """
+        Add an event handler function for startup or shutdown.
+
+        This is an alias of `app.router.add_event_handler()`, kept for
+        compatibility with FastAPI.
+        """
+        self.router.add_event_handler(event_type, func)
 
     def middleware(
         self,

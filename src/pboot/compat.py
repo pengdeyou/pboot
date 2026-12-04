@@ -547,9 +547,9 @@ class PbootCompatMixin:
 
     def _init_compat(
         self,
-        template_folder: str | os.PathLike[str] | None = None,
-        static_folder: str | os.PathLike[str] | None = None,
-        static_url_path: str | None = None,
+        template_folder: str | os.PathLike[str] | None = "templates",
+        static_folder: str | os.PathLike[str] | None = "static",
+        static_url_path: str | None = "/static",
     ) -> None:
         self.app_root_path = self._find_app_root_path()
         self.config = self.make_config()
@@ -577,11 +577,11 @@ class PbootCompatMixin:
         self._error_handlers_by_code: dict[int, t.Callable[..., t.Any]] = {}
         self._jinja_env: Environment | None = None
 
-        self.template_folder = (
-            "templates" if template_folder is None else template_folder
-        )
-        self.static_folder = "static" if static_folder is None else static_folder
-        self.static_url_path = "/static" if static_url_path is None else static_url_path
+        # None 表示"不要这个目录"，和 Flask 的语义一致；
+        # 默认值由构造参数给出。
+        self.template_folder = template_folder
+        self.static_folder = static_folder
+        self.static_url_path = static_url_path
 
         self.router.route_class = PbootAPIRoute
         self.add_middleware(PbootContextMiddleware)

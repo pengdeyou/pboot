@@ -1,3 +1,19 @@
+Version 4.2.1
+-------------
+
+Released 2026-12-04
+
+-   Add an upgrade guide for FastAPI projects under
+    ``docs/upgrade-from-fastapi.md``. It lists what stays the same, the
+    five observable behaviour differences, and a migration checklist.
+
+-   ``app.add_event_handler()`` is available again, the same way FastAPI
+    exposes it.
+
+-   ``template_folder=None`` and ``static_folder=None`` now disable the
+    folder instead of falling back to the default, the same way Flask
+    does it. The defaults are unchanged: ``templates`` and ``static``.
+
 Version 4.2.0
 -------------
 

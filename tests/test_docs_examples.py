@@ -709,3 +709,190 @@ def test_register_blueprint_with_api_router(app, client):
     app.register_blueprint(router)
 
     assert client.get("/api/ping").json() == {"msg": "pong"}
+
+
+def test_upgrade_from_fastapi_minimal(app, client):
+    """docs/upgrade-from-fastapi.md 的最小迁移示例。"""
+    from pydantic import BaseModel
+
+    from pboot import Depends, HTTPException, Pboot
+
+    class Order(BaseModel):
+        id: int
+        amount: float
+
+    def get_token() -> str:
+        return "demo-token"
+
+    application = Pboot(title="订单服务")
+
+    @application.get("/orders/{order_id}", response_model=Order)
+    async def read_order(
+        order_id: int, token: str = Depends(get_token)
+    ) -> Order:
+        if order_id <= 0:
+            raise HTTPException(status_code=404, detail="订单不存在")
+        return Order(id=order_id, amount=99.9)
+
+    assert application.title == "订单服务"
+
+    with application.test_client() as test_client:
+        resp = test_client.get("/orders/7")
+        assert resp.status_code == 200
+        assert resp.json() == {"id": 7, "amount": 99.9}
+
+        resp = test_client.get("/orders/0")
+        assert resp.status_code == 404
+
+
+def test_upgrade_from_fastapi_redirect_codes(app, client):
+    """docs/upgrade-from-fastapi.md 的重定向差异。"""
+    from pboot import redirect
+    from pboot.responses import RedirectResponse
+
+    @app.get("/old")
+    async def old():
+        return redirect("/new")
+
+    @app.get("/old-307")
+    async def old_307():
+        return redirect("/new", code=307)
+
+    resp = client.get("/old")
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "/new"
+
+    resp = client.get("/old-307")
+    assert resp.status_code == 307
+
+    assert RedirectResponse("/new").status_code == 307
+
+
+def test_upgrade_from_fastapi_json_output(app, client):
+    """docs/upgrade-from-fastapi.md 的 JSON 输出差异。"""
+    @app.get("/api/x")
+    async def api_style():
+        return {"a": 1}
+
+    @app.route("/flask-style")
+    async def flask_style():
+        return {"a": 1}
+
+    assert client.get("/api/x").text == '{"a":1}'
+    assert client.get("/flask-style").text == '{"a":1}\n'
+
+
+def test_upgrade_from_fastapi_test_client_redirects(app, client):
+    """docs/upgrade-from-fastapi.md：测试客户端默认不跟随重定向。"""
+    @app.get("/login")
+    async def login():
+        from pboot import redirect
+
+        return redirect("/target")
+
+    @app.get("/target")
+    async def target():
+        return "ok"
+
+    resp = client.get("/login")
+    assert resp.status_code == 302
+
+    resp = client.get("/login", follow_redirects=True)
+    assert resp.status_code == 200
+
+
+def test_upgrade_from_fastapi_lifespan():
+    """docs/upgrade-from-fastapi.md 的 lifespan 写法。"""
+    from contextlib import asynccontextmanager
+
+    from pboot import Pboot
+
+    events = []
+
+    @asynccontextmanager
+    async def lifespan(app: Pboot):
+        events.append("startup")
+        yield
+        events.append("shutdown")
+
+    application = Pboot(lifespan=lifespan)
+
+    with application.test_client() as client:
+        client.get("/")
+
+    assert events == ["startup", "shutdown"]
+
+
+def test_upgrade_from_fastapi_add_event_handler(app, client):
+    """docs/upgrade-from-fastapi.md：add_event_handler 仍然可用。"""
+    events = []
+
+    async def on_start() -> None:
+        events.append("startup")
+
+    app.add_event_handler("startup", on_start)
+
+    with app.test_client() as client:
+        client.get("/")
+
+    assert events == ["startup"]
+
+
+def test_upgrade_from_fastapi_static_folder(tmp_dir):
+    """docs/upgrade-from-fastapi.md：static 目录自动挂载。"""
+    from pboot import Pboot
+
+    static = tmp_dir / "static"
+    static.mkdir()
+    (static / "app.css").write_text("body{}", encoding="utf-8")
+
+    application = Pboot("pboot_docs", static_folder=str(static))
+
+    with application.test_client() as client:
+        resp = client.get("/static/app.css")
+        assert resp.status_code == 200
+        assert resp.text == "body{}"
+
+
+def test_upgrade_from_fastapi_static_conflict(tmp_dir):
+    """docs/upgrade-from-fastapi.md：自动挂载会盖住同路径的自定义挂载。"""
+    from pboot import Pboot
+    from pboot.staticfiles import StaticFiles
+
+    static = tmp_dir / "static"
+    static.mkdir()
+    (static / "a.css").write_text("A", encoding="utf-8")
+
+    other = tmp_dir / "other"
+    other.mkdir()
+    (other / "b.css").write_text("B", encoding="utf-8")
+
+    application = Pboot("pboot_docs", static_folder=str(static))
+    application.mount("/static", StaticFiles(directory=str(other)), name="custom")
+
+    with application.test_client() as client:
+        assert client.get("/static/a.css").text == "A"
+        # 自定义挂载被自动挂载盖住了
+        assert client.get("/static/b.css").status_code == 404
+
+
+def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
+    """docs/upgrade-from-fastapi.md：static_folder=None 关闭自动挂载。"""
+    from pboot import Pboot
+    from pboot.staticfiles import StaticFiles
+
+    other = tmp_dir / "other"
+    other.mkdir()
+    (other / "b.css").write_text("B", encoding="utf-8")
+
+    application = Pboot("pboot_docs", static_folder=None)
+    assert application.static_folder is None
+
+    application.mount(
+        "/static", StaticFiles(directory=str(other)), name="static"
+    )
+
+    with application.test_client() as client:
+        resp = client.get("/static/b.css")
+        assert resp.status_code == 200
+        assert resp.text == "B"
