@@ -3,6 +3,9 @@
 Pboot 4.0 将框架内核从 Flask（WSGI）整体替换为 FastAPI（ASGI），
 同时保留了 Pboot 3.x 的 Flask 风格 API。本文档说明两代 API 的差异与迁移方式。
 
+想直接上手的话，看 [从 Flask 升级到 Pboot](upgrade-from-flask.md)；
+本文档是更细的对照与差异说明。
+
 ## 自动迁移工具
 
 仓库里带了一个改写工具 `tools/flask2pboot.py`，可以先把大部分机械改动做掉：
@@ -35,34 +38,14 @@ Pboot 不是"看起来像 Flask"，而是**用真实的 Flask 逐项对照**：
 | --- | --- |
 | `tools/check_flask_api.py` | 对比 Pboot 与 Flask 的公开 API，缺一个就红 |
 | `tests/test_flask_parity.py` | 同一个应用分别跑在两边，比较对外表现 |
+| `tests/test_flask_migration.py` | 真实 Flask 项目被工具改写后，响应与原来逐字节一致 |
 
 两者都在 CI 里跑，所以"Flask 兼容"这句话是被持续验证的：
 
 ```console
 $ pip install flask
 $ python tools/check_flask_api.py
-$ pytest tests/test_flask_parity.py -q
-```
-
-已知无法兼容的部分只有一类：依赖 Werkzeug / WSGI 内部实现的 API
-（`app.url_map`、`app.wsgi_app`、`app.dispatch_request` 等），
-它们在 ASGI 架构下没有对应物，替代方案见 [API 速查](reference.md)。
-
-## 兼容性是怎么保证的
-
-Pboot 不是"看起来像 Flask"，而是**用真实的 Flask 逐项对照**：
-
-| 手段 | 作用 |
-| --- | --- |
-| `tools/check_flask_api.py` | 对比 Pboot 与 Flask 的公开 API，缺一个就红 |
-| `tests/test_flask_parity.py` | 同一个应用分别跑在两边，比较对外表现 |
-
-两者都在 CI 里跑，所以"Flask 兼容"这句话是被持续验证的：
-
-```console
-$ pip install flask
-$ python tools/check_flask_api.py
-$ pytest tests/test_flask_parity.py -q
+$ pytest tests/test_flask_parity.py tests/test_flask_migration.py -q
 ```
 
 已知无法兼容的部分只有一类：依赖 Werkzeug / WSGI 内部实现的 API

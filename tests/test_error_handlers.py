@@ -51,6 +51,21 @@ def test_abort_in_view_raises_404(app, client):
 
     rv = client.get("/abort")
     assert rv.status_code == 404
+    # Flask 风格的路由返回 HTML 错误页，和 Flask 一致
+    assert rv.headers["content-type"].startswith("text/html")
+    assert "gone" in rv.text
+
+
+def test_abort_in_fastapi_style_view_returns_json(app, client):
+    """FastAPI 风格的路由仍然返回 JSON 错误。"""
+    from pboot import HTTPException
+
+    @app.get("/abort")
+    async def do_abort():
+        raise HTTPException(status_code=404, detail="gone")
+
+    rv = client.get("/abort")
+    assert rv.status_code == 404
     assert rv.json() == {"detail": "gone"}
 
 
@@ -63,7 +78,8 @@ def test_http_exception_detail(app, client):
 
     rv = client.get("/abort")
     assert rv.status_code == 400
-    assert rv.json() == {"detail": "invalid"}
+    assert rv.headers["content-type"].startswith("text/html")
+    assert "invalid" in rv.text
 
 
 def test_unhandled_exception_is_500(app, client):

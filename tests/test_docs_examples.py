@@ -894,3 +894,59 @@ def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
         resp = client.get("/static/b.css")
         assert resp.status_code == 200
         assert resp.text == "B"
+
+
+def test_upgrade_from_flask_error_page(app, client):
+    """docs/upgrade-from-flask.md：Flask 风格的路由返回 HTML 错误页。"""
+    from pboot import abort
+
+    @app.route("/abort")
+    async def do_abort():
+        abort(404)
+
+    resp = client.get("/abort")
+    assert resp.status_code == 404
+    assert resp.headers["content-type"].startswith("text/html")
+    assert "Not Found" in resp.text
+
+
+def test_upgrade_from_flask_two_routing_styles(app, client):
+    """docs/upgrade-from-flask.md：两种路由风格混用。"""
+    @app.route("/legacy/<int:id>")
+    async def legacy(id: int):
+        return f"id={id}"
+
+    @app.get("/modern/{id}")
+    async def modern(id: int):
+        return {"id": id}
+
+    assert client.get("/legacy/3").text == "id=3"
+    assert client.get("/modern/3").json() == {"id": 3}
+
+
+def test_upgrade_from_flask_forms_work_out_of_the_box(app, client):
+    """docs/upgrade-from-flask.md：表单解析开箱即用。"""
+    @app.route("/login", methods=["POST"])
+    async def login():
+        from pboot import request
+
+        form = await request.form()
+        return {"name": form["name"]}
+
+    resp = client.post("/login", data={"name": "alice"})
+    assert resp.status_code == 200
+    assert resp.json() == {"name": "alice"}
+
+
+def test_upgrade_from_flask_jsonify_format(app, client):
+    """docs/upgrade-from-flask.md：jsonify 的输出格式与 Flask 一致。"""
+    @app.route("/api")
+    async def api():
+        from pboot import jsonify
+
+        return jsonify({"a": 1})
+
+    assert client.get("/api").text == '{"a":1}\n'
+
+    app.debug = True
+    assert client.get("/api").text == '{\n  "a": 1\n}\n'

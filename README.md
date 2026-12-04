@@ -196,6 +196,7 @@ $ uv run --group docs mkdocs serve
 | [安全](docs/security.md) | 密钥、Cookie、请求体限制、文件下载 |
 | [API 速查](docs/reference.md) | Flask 3.x → Pboot 4.x 对照表 |
 | [迁移指南](docs/migration-from-flask.md) | 从 Flask / Pboot 3.x 迁移 |
+| [升级说明](docs/upgrade-from-flask.md) | Flask 项目升级到 Pboot |
 | [升级说明](docs/upgrade-from-fastapi.md) | FastAPI 项目升级到 Pboot |
 
 ## 参与贡献

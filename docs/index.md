@@ -18,6 +18,7 @@ Pboot 是一个基于 **FastAPI + Starlette + Pydantic** 的 ASGI Web 框架，
 | [安全](security.md) | 密钥、Cookie、请求体限制、文件下载与 CSRF |
 | [API 速查](reference.md) | Flask 3.x → Pboot 4.x API 对照表 |
 | [从 Flask 迁移](migration-from-flask.md) | 迁移指南与差异清单 |
+| [从 Flask 升级](upgrade-from-flask.md) | Flask 项目的升级说明 |
 | [从 FastAPI 升级](upgrade-from-fastapi.md) | FastAPI 项目的升级说明 |
 
 ## 本地阅读

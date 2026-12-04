@@ -115,9 +115,16 @@ class DefaultJSONProvider(JSONProvider):
     sort_keys = True
     """Whether to sort the keys of dictionaries in the output."""
 
-    compact: bool = True
-    """Whether to use a compact representation, without spaces after
-    separators. Flask and FastAPI both use the compact form."""
+    compact: bool | None = None
+    """Whether to use a compact representation.
+
+    ``True`` always uses the compact form, ``False`` always uses the
+    indented form, and ``None`` (the default) uses the indented form in
+    debug mode. This is the same rule Flask uses.
+    """
+
+    mimetype = "application/json"
+    """The mimetype used for JSON responses."""
 
     def dumps(self, obj: t.Any, **kwargs: t.Any) -> str:
         """Serialize data as JSON.
@@ -125,17 +132,9 @@ class DefaultJSONProvider(JSONProvider):
         :param obj: The data to serialize.
         :param kwargs: May be passed to the underlying JSON library.
         """
-        compact = self.compact
-
-        if compact:
-            separators = (",", ":")
-        else:
-            separators = (", ", ": ")
-
         kwargs.setdefault("default", self.default)
         kwargs.setdefault("ensure_ascii", self.ensure_ascii)
         kwargs.setdefault("sort_keys", self.sort_keys)
-        kwargs.setdefault("separators", separators)
 
         return json.dumps(obj, **kwargs)
 
@@ -155,12 +154,22 @@ class DefaultJSONProvider(JSONProvider):
         status_code = kwargs.pop("status_code", None)
         headers = kwargs.pop("headers", None)
         obj = self._prepare_response_obj(args, kwargs)
-        content = (self.dumps(obj) + "\n").encode("utf-8")
+
+        dump_args: dict[str, t.Any] = {}
+
+        debug = bool(getattr(self._app, "debug", False))
+
+        if (self.compact is None and debug) or self.compact is False:
+            dump_args.setdefault("indent", 2)
+        else:
+            dump_args.setdefault("separators", (",", ":"))
+
+        content = (self.dumps(obj, **dump_args) + "\n").encode("utf-8")
         return Response(
             content=content,
             status_code=status_code or 200,
             headers=headers,
-            media_type="application/json",
+            media_type=self.mimetype,
         )
 
     def _prepare_response_obj(

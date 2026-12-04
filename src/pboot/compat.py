@@ -202,6 +202,8 @@ class PbootAPIRoute(APIRoute):
         super().__init__(*args, **kwargs)
         self.pboot_blueprints: list[str] = []
         self.pboot_automatic_options: bool = False
+        #: 该路由是不是 Flask 风格（决定错误响应是 HTML 还是 JSON）
+        self.pboot_flask_style: bool = False
 
     def get_route_handler(
         self,
@@ -774,6 +776,8 @@ class PbootCompatMixin:
             pboot_request = request.scope.get("pboot_request", request)
             request.scope["pboot_endpoint"] = endpoint
             request.scope["pboot_url_rule"] = rule
+            # 标记成 Flask 风格，错误响应会返回 HTML 页面而不是 JSON。
+            request.scope["pboot_flask_style"] = True
             rv = await call_view(view_func, pboot_request, **request.path_params)
             return make_response(rv)
 
@@ -791,6 +795,7 @@ class PbootCompatMixin:
         route = t.cast("PbootAPIRoute", self.router.routes[-1])
         route.pboot_blueprints = list(options.get("pboot_blueprints", []))
         route.pboot_automatic_options = bool(automatic_options)
+        route.pboot_flask_style = True
 
     def endpoint(self, endpoint: str) -> t.Callable[[t.Any], t.Any]:
         """Decorate a function to set its endpoint name."""

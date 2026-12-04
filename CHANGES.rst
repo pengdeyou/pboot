@@ -1,3 +1,28 @@
+Version 4.3.0
+-------------
+
+Released 2026-12-04
+
+-   Add an upgrade guide for Flask projects under
+    ``docs/upgrade-from-flask.md``, with a migration checklist and a
+    recipe for comparing the responses before and after the upgrade.
+
+-   Add ``tests/test_flask_migration.py``. It migrates a realistic Flask
+    application with ``tools/flask2pboot.py`` and asserts that the
+    responses are byte for byte the same as the ones of the original
+    Flask application.
+
+-   ``python-multipart`` is now a required dependency, so form parsing
+    and file uploads work out of the box, the same way they do in Flask.
+
+-   Routes registered with the Flask style now answer with the HTML error
+    page Flask uses, instead of a JSON body. Routes registered with the
+    FastAPI style keep the JSON error body.
+
+-   The JSON output of ``jsonify`` follows Flask exactly: a compact
+    representation, an indented one in debug mode, and a trailing
+    newline.
+
 Version 4.2.1
 -------------
 
