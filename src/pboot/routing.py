@@ -176,6 +176,19 @@ def request_response(
                 # 处理器查找、响应发送与异常对象清理都和原来逐行一致。
                 await _dispatch_route_exception(exc, request, scope, receive, send)
                 return
+            # 精简处理器产出的 JSON 响应头是固定的、没有 background，直接写两条
+            # ASGI 消息，省掉 Response.__call__ 那一帧（它每次都算一遍 websocket
+            # 前缀、再判断一次 background）。
+            if type(response) is _FastJSONResponse and response.background is None:
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": response.status_code,
+                        "headers": response.raw_headers,
+                    }
+                )
+                await send({"type": "http.response.body", "body": response.body})
+                return
             await response(scope, receive, send)
 
         return lean_app
@@ -413,7 +426,6 @@ class _FastJSONResponse(Response):
     def __init__(
         self,
         body: bytes,
-        *,
         status_code: int | None = 200,
         background: Any | None = None,
     ) -> None:
@@ -795,6 +807,9 @@ def get_request_handler(
         # 与 _build_response_args(_EMPTY_SOLVED_RESPONSE) 等价：占位响应的
         # status_code 和 headers 都是空的，所以响应参数是静态的。
         static_response_kwargs: dict[str, Any] = {"background": None}
+        # 位置参数形式给精简响应，省掉每请求一次关键字解包。
+        static_status_code = status_code or 200
+        static_background = None
         if status_code:
             static_response_kwargs["status_code"] = status_code
         body_allowed = status_code is None or is_body_allowed_for_status_code(
@@ -924,7 +939,9 @@ def get_request_handler(
                     content = await serialize(
                         response_content=raw_response, request=request
                     )
-            response: Response = _FastJSONResponse(content, **static_response_kwargs)
+            response: Response = _FastJSONResponse(
+                content, static_status_code, static_background
+            )
             if not body_allowed:
                 response.body = b""
             return response

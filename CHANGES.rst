@@ -176,6 +176,19 @@ Unreleased
     ``POST /echo`` from 43.1 to 42.5 µs on a single core; applications running
     with the Flask context enabled are unaffected.
 
+-   Performance, twelfth pass. The compiled handler's JSON response has a fixed
+    header set and no background task, so the ASGI app now writes the two
+    ``http.response.*`` messages itself instead of going through
+    ``Response.__call__`` (which recomputes the websocket prefix and re-checks
+    the background on every call), and the response is built with positional
+    arguments to skip unpacking the keyword dict. Both messages are byte for
+    byte what ``JSONResponse`` produces, including the ``content-length`` a
+    status without a body still carries, pinned by
+    ``tests/test_inline_send.py``. A plain route goes from 14.5 to 13.8 µs,
+    ``-> dict`` from 17.1 to 17.0 µs, ``/items/{id}`` from 28.9 to 28.0 µs and
+    ``POST /echo`` from 42.0 to 40.8 µs with ``flask_context=False``; with the
+    Flask context enabled ``/json`` goes from 26.0 to 24.8 µs.
+
 Version 4.3.2
 -------------
 
