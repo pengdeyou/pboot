@@ -94,7 +94,12 @@ def _collect(app) -> list[tuple[str, int, str, str]]:
 
             resp = method(path, **kwargs)
             results.append(
-                (path, resp.status_code, resp.text, resp.headers.get("content-type", ""))
+                (
+                    path,
+                    resp.status_code,
+                    resp.text,
+                    resp.headers.get("content-type", ""),
+                )
             )
 
     return results

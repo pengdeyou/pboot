@@ -912,6 +912,7 @@ def test_upgrade_from_flask_error_page(app, client):
 
 def test_upgrade_from_flask_two_routing_styles(app, client):
     """docs/upgrade-from-flask.md：两种路由风格混用。"""
+
     @app.route("/legacy/<int:id>")
     async def legacy(id: int):
         return f"id={id}"
@@ -926,6 +927,7 @@ def test_upgrade_from_flask_two_routing_styles(app, client):
 
 def test_upgrade_from_flask_forms_work_out_of_the_box(app, client):
     """docs/upgrade-from-flask.md：表单解析开箱即用。"""
+
     @app.route("/login", methods=["POST"])
     async def login():
         from pboot import request
@@ -940,6 +942,7 @@ def test_upgrade_from_flask_forms_work_out_of_the_box(app, client):
 
 def test_upgrade_from_flask_jsonify_format(app, client):
     """docs/upgrade-from-flask.md：jsonify 的输出格式与 Flask 一致。"""
+
     @app.route("/api")
     async def api():
         from pboot import jsonify
