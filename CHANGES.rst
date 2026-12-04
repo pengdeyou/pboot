@@ -1,3 +1,12 @@
+Version 4.3.1
+-------------
+
+Released 2026-12-04
+
+-   The test client's response object gains the Flask-style ``get_json()``,
+    ``mimetype`` and ``is_json`` attributes, so code written against
+    Flask's test client keeps working.
+
 Version 4.3.0
 -------------
 

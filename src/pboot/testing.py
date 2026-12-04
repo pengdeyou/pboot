@@ -60,6 +60,24 @@ class PbootResponse:
         """The response body parsed as JSON."""
         return self._response.json(**kwargs)
 
+    def get_json(self, **kwargs: t.Any) -> t.Any:
+        """The response body parsed as JSON.
+
+        This is the Flask spelling of :meth:`json`.
+        """
+        return self._response.json(**kwargs)
+
+    @property
+    def mimetype(self) -> str:
+        """The content type of the response, without the charset."""
+        content_type = str(self._response.headers.get("content-type", ""))
+        return content_type.split(";")[0].strip()
+
+    @property
+    def is_json(self) -> bool:
+        """Whether the response body is JSON."""
+        return self.mimetype == "application/json"
+
     @property
     def cookies(self) -> t.Any:
         """The response cookies."""

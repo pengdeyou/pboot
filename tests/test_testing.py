@@ -107,3 +107,28 @@ def test_client_as_context_manager(app):
 def test_client_type(app):
     client = app.test_client()
     assert isinstance(client, PbootClient)
+
+
+def test_response_flask_methods(app):
+    """Flask 风格的响应方法：get_json / mimetype / is_json。"""
+
+    @app.route("/json")
+    async def json_view():
+        return {"a": 1}
+
+    @app.route("/text")
+    async def text_view():
+        return "hello"
+
+    client = app.test_client()
+
+    resp = client.get("/json")
+    assert resp.get_json() == {"a": 1}
+    assert resp.json() == {"a": 1}
+    assert resp.mimetype == "application/json"
+    assert resp.is_json is True
+
+    resp = client.get("/text")
+    assert resp.get_data(as_text=True) == "hello"
+    assert resp.mimetype == "text/html"
+    assert resp.is_json is False
