@@ -35,6 +35,7 @@ from pboot.exceptions import (
     WebSocketRequestValidationError,
 )
 from pboot.middleware.asyncexitstack import AsyncExitStackMiddleware
+from pboot.middleware.exceptions import FastExceptionMiddleware
 from pboot.openapi.docs import (
     get_redoc_html,
     get_swagger_ui_html,
@@ -1185,7 +1186,7 @@ class Pboot(PbootCompatMixin, Starlette):
             + self.user_middleware
             + [
                 Middleware(
-                    ExceptionMiddleware,
+                    FastExceptionMiddleware,
                     handlers=exception_handlers,
                     debug=debug,
                 ),

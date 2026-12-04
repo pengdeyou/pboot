@@ -125,6 +125,17 @@ Unreleased
     of the route table (7 routes: 33.9 → 31.4 µs); the success path is
     unaffected (19.6 µs with 7 routes, 20.2 µs with 200).
 
+-   Performance, eighth pass. ``ExceptionMiddleware`` now builds its ``Request``
+    and the ``send`` tracking wrapper only when an exception is actually
+    handled, instead of on every call: the normal path keeps one
+    ``await self.app(...)`` and nothing else. Handler lookup order, status code
+    handlers, thread-pool dispatch for synchronous handlers, the
+    "response already started" error and traceback clearing are unchanged and
+    pinned by ``tests/test_fast_exception_middleware.py``. A request to a plain
+    route drops from 21.0 to 19.3 µs, ``/items/{id}`` from 37.4 to 34.6 µs and
+    ``POST /echo`` from 50.7 to 45.3 µs (single core, ``flask_context=False``);
+    with the Flask context enabled ``/json`` goes from 33.5 to 31.8 µs.
+
 Version 4.3.2
 -------------
 

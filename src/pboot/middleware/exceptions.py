@@ -1,0 +1,83 @@
+"""异常中间件：``starlette.middleware.exceptions.ExceptionMiddleware`` 的等价快版。
+
+Starlette 的实现每请求都要做三件与“正常返回”无关的事：
+
+1. 先构造 ``Request(scope, receive, send)``（约 0.6 µs）；
+2. 调 ``wrap_app_handling_exceptions`` 造出 ``wrapped_app`` + ``sender`` 两个
+   闭包（约 1.2 µs）；
+3. 再进一层协程帧把 ``wrapped_app`` 跑起来。
+
+异常处理分支只在出错时才会用到，所以这里把它整体挪进 ``except`` 里，
+正常路径只剩一次 ``await self.app(...)``。语义逐行对齐 Starlette：
+
+* ``scope["starlette.exception_handlers"]`` 照样写入，路由层依旧能取到；
+* 状态码处理器优先于异常类处理器；``HTTPException`` 走 ``_status_handlers``；
+* 同步处理器丢线程池、异步处理器直接 await；
+* ``response_started`` 后仍抛受控异常则报 ``RuntimeError``；
+* 处理完清空 ``__traceback__``，避免复用的异常实例累积引用。
+
+``ServerErrorMiddleware`` 挂在它外面，所以 500 分支的行为不受影响。
+"""
+
+from __future__ import annotations
+
+from starlette._exception_handler import _lookup_exception_handler
+from starlette._utils import is_async_callable
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
+from starlette.middleware.exceptions import ExceptionMiddleware
+from starlette.requests import Request
+from starlette.types import Message, Receive, Scope, Send
+from starlette.websockets import WebSocket
+
+
+class FastExceptionMiddleware(ExceptionMiddleware):
+    """复用 Starlette 的处理器注册逻辑，只替换 ``__call__``。"""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] not in ("http", "websocket"):
+            await self.app(scope, receive, send)
+            return
+
+        exception_handlers = self._exception_handlers
+        status_handlers = self._status_handlers
+        scope["starlette.exception_handlers"] = (exception_handlers, status_handlers)
+
+        response_started = False
+
+        async def sender(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, sender)
+            return
+        except Exception as exc:
+            handler = None
+            if isinstance(exc, HTTPException):
+                handler = status_handlers.get(exc.status_code)
+            if handler is None:
+                handler = _lookup_exception_handler(exception_handlers, exc)
+            if handler is None:
+                raise
+            if response_started:
+                raise RuntimeError(
+                    "Caught handled exception, but response already started."
+                ) from exc
+
+            # 只有真的要调用处理器时才需要连接对象。
+            if scope["type"] == "http":
+                conn: Request | WebSocket = Request(scope, receive, send)
+            else:
+                conn = WebSocket(scope, receive, send)
+
+            if is_async_callable(handler):
+                response = await handler(conn, exc)
+            else:
+                response = await run_in_threadpool(handler, conn, exc)
+            if response is not None:
+                await response(scope, receive, sender)
+            # 复用的异常实例会跨请求累积 traceback，处理完就摘掉。
+            exc.__traceback__ = None
