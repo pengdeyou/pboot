@@ -933,10 +933,9 @@ def get_request_handler(
         if telemetry_data is not None:
             telemetry_data.request = request
         response: Response | None = None
+        # AsyncExitStackMiddleware 只放一个 None 占位，真正要收尾文件（表单
+        # 上传）时才建栈，省掉每个正常请求一次空栈分配。
         file_stack = request.scope.get("pboot_middleware_astack")
-        assert isinstance(file_stack, AsyncExitStack), (
-            "pboot_middleware_astack not found in request scope"
-        )
 
         # Extract endpoint context for error messages
         endpoint_ctx = (
@@ -956,6 +955,10 @@ def get_request_handler(
                         request.scope.get(_PBOOT_SCOPE_KEY, {}), form_limits
                     )
                     body = await request.form(**limits)
+                    if file_stack is None:
+                        file_stack = request.scope["pboot_middleware_astack"] = (
+                            AsyncExitStack()
+                        )
                     file_stack.push_async_callback(body.close)
                 else:
                     body_bytes = await request.body()

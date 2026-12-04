@@ -136,6 +136,19 @@ Unreleased
     ``POST /echo`` from 50.7 to 45.3 µs (single core, ``flask_context=False``);
     with the Flask context enabled ``/json`` goes from 33.5 to 31.8 µs.
 
+-   Performance, ninth pass. ``AsyncExitStackMiddleware`` no longer allocates an
+    ``AsyncExitStack`` on every request: it leaves a ``None`` placeholder in the
+    scope and the route handler builds the stack only when it has an uploaded
+    file to close, so an ordinary request costs two dictionary operations
+    instead of an allocation plus an always empty ``__aexit__`` call. The
+    handler also no longer asserts on the scope entry, which the compiled fast
+    path never read anyway. Files are still closed after the response body is
+    sent, and also when the endpoint raises, pinned by
+    ``tests/test_lazy_exit_stack.py``. Together with the previous item a plain
+    route goes from 21.0 to 18.6 µs (``flask_context=False``; 33.5 → 29.0 µs
+    with it), ``/items/{id}`` from 37.4 to 31.9 µs and ``POST /echo`` from 50.7
+    to 44.9 µs.
+
 Version 4.3.2
 -------------
 
