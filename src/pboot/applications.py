@@ -1149,14 +1149,17 @@ class Pboot(PbootCompatMixin, Starlette):
             else:
                 exception_handlers[key] = value
 
+        body_size_limit = self._body_size_limit()
         middleware = (
             [
                 Middleware(ServerErrorMiddleware, handler=error_handler, debug=debug),
                 Middleware(ExceptionTelemetryMiddleware),
-                Middleware(
-                    AppBodyLimitMiddleware, max_body_size=self._body_size_limit()
-                ),
             ]
+            + (
+                [Middleware(AppBodyLimitMiddleware, max_body_size=body_size_limit)]
+                if body_size_limit is not None
+                else []
+            )
             + self.user_middleware
             + [
                 Middleware(

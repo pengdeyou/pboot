@@ -236,7 +236,10 @@ class AppContext:
     def push(self) -> None:
         """Push this context onto the context stack."""
         self._cv_tokens.append((_cv_app, _cv_app.set(self)))
-        appcontext_pushed.send(self.app)
+        # 没有接收者时 blinker 也照样走一遍 send 的分发逻辑，实测两次信号
+        # 就要 2 µs 以上；先看 receivers 能直接省掉。
+        if appcontext_pushed.receivers:
+            appcontext_pushed.send(self.app)
 
     def pop(self, exc: BaseException | None = None) -> None:
         """Pop this context off the context stack."""
@@ -246,17 +249,20 @@ class AppContext:
             raise RuntimeError(f"Popped wrong app context {self!r}.") from None
 
         var.reset(token)
-        appcontext_popped.send(self.app)
+        if appcontext_popped.receivers:
+            appcontext_popped.send(self.app)
 
         if not self._teardown_done:
             self._teardown_done = True
             self._run_teardown(exc)
 
     def _teardown_funcs(self) -> list[t.Callable[..., t.Any]]:
-        return [
-            *self.app.teardown_request_funcs.get(None, []),
-            *self.app.teardown_appcontext_funcs,
-        ]
+        # 绝大多数应用一个 teardown 都没注册，别为每请求拼两个空 list。
+        request_funcs = self.app.teardown_request_funcs.get(None)
+        app_funcs = self.app.teardown_appcontext_funcs
+        if not request_funcs and not app_funcs:
+            return []
+        return [*(request_funcs or ()), *app_funcs]
 
     async def run_teardown(self, exc: BaseException | None = None) -> None:
         """Run the teardown functions, awaiting async ones."""

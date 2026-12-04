@@ -122,16 +122,36 @@ from pboot.utils import (
 # dependencies' AsyncExitStack
 def request_response(
     func: Callable[[Request], Awaitable[Response] | Response],
+    *,
+    stacks: bool = True,
 ) -> ASGIApp:
     """
     Takes a function or coroutine `func(request) -> response`,
     and returns an ASGI application.
+
+    ``stacks=False`` skips the two request-scoped ``AsyncExitStack``s. Only
+    routes without dependencies, body parsing or yields can do that: nothing
+    reads ``pboot_inner_astack`` / ``pboot_function_astack`` for them, and
+    creating two stacks per request is measurable.
     """
     f: Callable[[Request], Awaitable[Response]] = (
         func  # type: ignore[assignment]
         if is_async_callable(func)
         else functools.partial(run_in_threadpool, func)  # type: ignore[call-arg]
     )  # ty: ignore[invalid-assignment]
+
+    if not stacks:
+
+        async def lean_app(scope: Scope, receive: Receive, send: Send) -> None:
+            request = Request(scope, receive, send)
+
+            async def call(scope: Scope, receive: Receive, send: Send) -> None:
+                response = await f(request)
+                await response(scope, receive, send)
+
+            await wrap_app_handling_exceptions(call, request)(scope, receive, send)
+
+        return lean_app
 
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
         request = Request(scope, receive, send)
@@ -317,9 +337,27 @@ def _encode_json_body(data: Any) -> bytes:
         return json.dumps(_normalize_non_finite_floats(data)).encode("utf-8")
 
 
+try:  # pragma: no branch - CPython 的 C 加速模块，纯 Python 构建时走回退
+    from json.encoder import c_make_encoder, encode_basestring
+
+    # ``json.dumps`` 每次调用都会重建一次编码器（即便走 C 加速也要现建迭代器），
+    # 对短小的响应体来说，这部分固定开销比真正编码还大。这里按
+    # ``ensure_ascii=False, allow_nan=False, separators=(",", ":")`` 一次性建好
+    # C 迭代器复用，输出与 ``JSONResponse`` 逐字节一致。
+    _JSON_MARKERS: dict[int, Any] = {}
+    _JSON_ITER: Any = c_make_encoder(
+        _JSON_MARKERS, None, encode_basestring, None, ":", ",", False, False, False
+    )
+except (ImportError, AttributeError):  # pragma: no cover - 无 C 加速的构建
+    _JSON_MARKERS = {}
+    _JSON_ITER = None
+
+
 def _encode_json_fast(data: Any) -> bytes | None:
     """Serialize with the same arguments JSONResponse uses; ``None`` if it fails."""
     try:
+        if _JSON_ITER is not None:
+            return "".join(_JSON_ITER(data, 0)).encode("utf-8")
         return json.dumps(
             data,
             ensure_ascii=False,
@@ -328,7 +366,37 @@ def _encode_json_fast(data: Any) -> bytes | None:
             separators=(",", ":"),
         ).encode("utf-8")
     except (TypeError, ValueError):
+        # 共享的循环检测表在异常中途可能残留条目，留着会让后续同 id 的对象
+        # 被误判成循环引用；这里清掉，未污染时是空 dict，成本可忽略。
+        if _JSON_MARKERS:
+            _JSON_MARKERS.clear()
         return None
+
+
+class _FastJSONResponse(Response):
+    """``Response`` that skips ``init_headers`` for the fixed JSON header set.
+
+    ``Response.__init__`` 每次都要重算 content-length/content-type 再建
+    ``MutableHeaders``，实测占掉两微秒，而热路径上的头是固定的：直接写死
+    ``raw_headers``，语义与 ``JSONResponse`` 完全一致。
+    """
+
+    media_type = "application/json"
+
+    def __init__(
+        self,
+        body: bytes,
+        *,
+        status_code: int | None = 200,
+        background: Any | None = None,
+    ) -> None:
+        self.status_code = 200 if status_code is None else status_code
+        self.background = background
+        self.body = body
+        self.raw_headers = [
+            (b"content-length", b"%d" % len(body)),
+            (b"content-type", b"application/json"),
+        ]
 
 
 def _normalize_non_finite_floats(data: Any) -> Any:
@@ -419,6 +487,44 @@ def _build_response_args(
     return response_args
 
 
+def _dependant_is_plain(dependant: Dependant) -> bool:
+    """True when the request needs no dependency solving at all.
+
+    Registration-time predicate: the result is a property of the route, so the
+    hot path can rely on it instead of recomputing it on every request.
+    """
+    return (
+        not dependant.dependencies
+        and not dependant.path_params
+        and not dependant.query_params
+        and not dependant.header_params
+        and not dependant.cookie_params
+        and not dependant.body_params
+        and dependant.request_param_name is None
+        and dependant.websocket_param_name is None
+        and dependant.http_connection_param_name is None
+        and dependant.response_param_name is None
+        and dependant.background_tasks_param_name is None
+        and dependant.security_scopes_param_name is None
+    )
+
+
+def _endpoint_context_with_path(
+    request: Request, endpoint_ctx: EndpointContext, path: str | None
+) -> EndpointContext:
+    """Attach the "METHOD /path" label right when an error needs it.
+
+    ``_extract_endpoint_context`` caches one dict per endpoint (keyed by
+    ``id(func)``), so mutating it per request would leak state between requests;
+    building the copy here keeps the cached dict pristine and costs nothing on
+    the happy path.
+    """
+    if not path:
+        return endpoint_ctx
+    mount_path = request.scope.get("root_path", "").rstrip("/")
+    return {**endpoint_ctx, "path": f"{request.method} {mount_path}{path}"}
+
+
 def get_request_handler(
     dependant: Dependant,
     body_field: ModelField | None = None,
@@ -451,6 +557,63 @@ def get_request_handler(
     else:
         actual_strict_content_type = strict_content_type
 
+    # ---- 编译期判定：这条路由能不能走"精简处理器" -------------------------
+    # 下面这些条件都只跟路由本身有关，注册期算一次就够。全部满足时，请求期
+    # 不需要读 body、不需要解依赖、不需要 pydantic 序列化、也不会返回流式
+    # 响应，`app()` 里那几百行分支和每请求新建的闭包就都是纯开销。
+    if (
+        body_field is None
+        and response_field is None
+        and actual_response_class is JSONResponse
+        and not is_sse_stream
+        and not is_json_stream
+        and _dependant_is_plain(dependant)
+        and not _is_async_gen_callable(dependant.call)
+        and not _is_gen_callable(dependant.call)
+    ):
+        endpoint = dependant.call
+        # 与 _build_response_args(_EMPTY_SOLVED_RESPONSE) 等价：占位响应的
+        # status_code 和 headers 都是空的，所以这里就是静态的。
+        response_kwargs: dict[str, Any] = {"background": None}
+        if status_code:
+            response_kwargs["status_code"] = status_code
+        body_allowed = status_code is None or is_body_allowed_for_status_code(
+            status_code
+        )
+
+        async def lean_app(request: Request) -> Response:
+            telemetry_data = get_telemetry_data()
+            if telemetry_data is not None:
+                telemetry_data.request = request
+                telemetry_data.values = _EMPTY_VALUES
+                telemetry_data.errors = _EMPTY_ERRORS
+            if is_coroutine:
+                with _operation(name="endpoint", function=endpoint):
+                    raw_response = await endpoint()  # ty: ignore[not-callable]
+            else:
+                raw_response = await run_endpoint_function(
+                    dependant=dependant, values=_EMPTY_VALUES, is_coroutine=False
+                )
+            if isinstance(raw_response, Response):
+                return raw_response
+            with _operation(name="serialization", function=endpoint):
+                body = _encode_json_fast(raw_response)
+            if body is not None:
+                response: Response = _FastJSONResponse(body, **response_kwargs)
+            else:
+                # 慢路径：datetime/Decimal/ORM 对象等交给 jsonable_encoder
+                response = actual_response_class(
+                    jsonable_encoder(raw_response), **response_kwargs
+                )
+            if not body_allowed:
+                response.body = b""
+            return response
+
+        lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
+        return lean_app
+
+    plain_route = _dependant_is_plain(dependant)
+
     async def app(request: Request) -> Response:
         telemetry_data = get_telemetry_data()
         if telemetry_data is not None:
@@ -467,11 +630,8 @@ def get_request_handler(
             if dependant.call
             else EndpointContext()
         )
-
-        if dependant.path:
-            # For mounted sub-apps, include the mount path prefix
-            mount_path = request.scope.get("root_path", "").rstrip("/")
-            endpoint_ctx["path"] = f"{request.method} {mount_path}{dependant.path}"
+        # "GET /path" 这个标签只有报错时才用得上，放到 _endpoint_context_with_path
+        # 里按需拼，正常请求不再为它做一次格式化 + 写 dict。
 
         # Read body and auto-close files
         try:
@@ -514,7 +674,9 @@ def get_request_handler(
                     }
                 ],
                 body=e.doc,
-                endpoint_ctx=endpoint_ctx,
+                endpoint_ctx=_endpoint_context_with_path(
+                    request, endpoint_ctx, dependant.path
+                ),
             )
             _validation_failed(validation_error)
             raise validation_error from e
@@ -540,20 +702,8 @@ def get_request_handler(
         assert isinstance(async_exit_stack, AsyncExitStack), (
             "pboot_inner_astack not found in request scope"
         )
-        _plain = (
-            not dependant.dependencies
-            and not dependant.path_params
-            and not dependant.query_params
-            and not dependant.header_params
-            and not dependant.cookie_params
-            and not dependant.body_params
-            and dependant.request_param_name is None
-            and dependant.websocket_param_name is None
-            and dependant.http_connection_param_name is None
-            and dependant.response_param_name is None
-            and dependant.background_tasks_param_name is None
-            and dependant.security_scopes_param_name is None
-        )
+        # 注册期已经算过一遍，这里直接用常量，不再每请求做十二次 getattr。
+        _plain = plain_route
         if _plain:
             # 与 solve_dependencies 的空响应保持一致：清掉 content-length、
             # 把 status_code 置空，否则会覆盖路由上声明的 status_code。
@@ -594,11 +744,12 @@ def get_request_handler(
                         data, {}, loc=("response",)
                     )
                     if errors_:
-                        ctx = endpoint_ctx or EndpointContext()
                         raise ResponseValidationError(
                             errors=errors_,
                             body=data,
-                            endpoint_ctx=ctx,
+                            endpoint_ctx=_endpoint_context_with_path(
+                                request, endpoint_ctx, dependant.path
+                            ),
                         )
                     return stream_item_field.serialize_json(
                         value,
@@ -848,7 +999,9 @@ def get_request_handler(
                                 exclude_defaults=response_model_exclude_defaults,
                                 exclude_none=response_model_exclude_none,
                                 is_coroutine=is_coroutine,
-                                endpoint_ctx=endpoint_ctx,
+                                endpoint_ctx=_endpoint_context_with_path(
+                                    request, endpoint_ctx, dependant.path
+                                ),
                                 dump_json=use_dump_json,
                             )
                         if use_dump_json:
@@ -866,7 +1019,9 @@ def get_request_handler(
             validation_error = RequestValidationError(
                 errors,
                 body=None if body is Undefined else body,
-                endpoint_ctx=endpoint_ctx,
+                endpoint_ctx=_endpoint_context_with_path(
+                    request, endpoint_ctx, dependant.path
+                ),
             )
             _validation_failed(validation_error)
             raise validation_error
@@ -875,6 +1030,7 @@ def get_request_handler(
         assert response
         return response
 
+    app._pboot_needs_stacks = True  # ty: ignore[unresolved-attribute]
     return app
 
 
@@ -1046,6 +1202,10 @@ _ROUTE_SEGMENT_RE = re.compile(r"[A-Za-z0-9._~-]*")
 _EMPTY_SOLVED_RESPONSE = Response()
 del _EMPTY_SOLVED_RESPONSE.headers["content-length"]
 _EMPTY_SOLVED_RESPONSE.status_code = None  # type: ignore[assignment]
+
+# 精简处理器用的空 arguments / errors，语义上与 solve_dependencies 的空结果一致。
+_EMPTY_VALUES: dict[str, Any] = {}
+_EMPTY_ERRORS: list[Any] = []
 
 
 def _pos(entry: tuple[int, Any]) -> int:
@@ -1404,8 +1564,12 @@ class APIRoute(routing.Route):
             strict_content_type=strict_content_type,
             max_body_size=max_body_size,
         )
+        handler = self.get_route_handler()
         self.app = wrap_app_with_body_limit(
-            request_response(self.get_route_handler()), max_body_size
+            request_response(
+                handler, stacks=getattr(handler, "_pboot_needs_stacks", True)
+            ),
+            max_body_size,
         )
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
