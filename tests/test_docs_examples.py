@@ -727,9 +727,7 @@ def test_upgrade_from_fastapi_minimal(app, client):
     application = Pboot(title="订单服务")
 
     @application.get("/orders/{order_id}", response_model=Order)
-    async def read_order(
-        order_id: int, token: str = Depends(get_token)
-    ) -> Order:
+    async def read_order(order_id: int, token: str = Depends(get_token)) -> Order:
         if order_id <= 0:
             raise HTTPException(status_code=404, detail="订单不存在")
         return Order(id=order_id, amount=99.9)
@@ -770,6 +768,7 @@ def test_upgrade_from_fastapi_redirect_codes(app, client):
 
 def test_upgrade_from_fastapi_json_output(app, client):
     """docs/upgrade-from-fastapi.md 的 JSON 输出差异。"""
+
     @app.get("/api/x")
     async def api_style():
         return {"a": 1}
@@ -784,6 +783,7 @@ def test_upgrade_from_fastapi_json_output(app, client):
 
 def test_upgrade_from_fastapi_test_client_redirects(app, client):
     """docs/upgrade-from-fastapi.md：测试客户端默认不跟随重定向。"""
+
     @app.get("/login")
     async def login():
         from pboot import redirect
@@ -888,9 +888,7 @@ def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
     application = Pboot("pboot_docs", static_folder=None)
     assert application.static_folder is None
 
-    application.mount(
-        "/static", StaticFiles(directory=str(other)), name="static"
-    )
+    application.mount("/static", StaticFiles(directory=str(other)), name="static")
 
     with application.test_client() as client:
         resp = client.get("/static/b.css")
