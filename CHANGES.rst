@@ -167,6 +167,15 @@ Unreleased
     ``tests/test_hot_path_reads.py`` pins both behaviours, including hooks
     registered after the routes.
 
+-   Performance, eleventh pass. With ``flask_context=False`` the per-route hook
+    wrapper now returns straight into the compiled handler: the mode cannot
+    register ``before_request``/``after_request`` hooks, blueprints or
+    ``after_this_request`` callbacks, and nothing reads the
+    ``pboot_after_request`` marker because the middleware that consumes it is
+    not installed either. ``/items/{id}`` goes from 31.9 to 29.3 µs and
+    ``POST /echo`` from 43.1 to 42.5 µs on a single core; applications running
+    with the Flask context enabled are unaffected.
+
 Version 4.3.2
 -------------
 

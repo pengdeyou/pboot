@@ -242,11 +242,17 @@ class PbootAPIRoute(APIRoute):
         async def pboot_route_handler(request: StarletteRequest) -> Response:
             response: Response | None = None
 
+            app = request.scope.get("app")
+            if app is None or not getattr(app, "flask_context", True):
+                # 非 Flask 模式：钩子、蓝图和 after_this_request 都不存在
+                # （注册它们的入口都在该模式下被挡住），连 "已跑过 after_request"
+                # 这个标记也没有中间件会读，直接进原处理器。
+                return await original_route_handler(request)
+
             if self.pboot_automatic_options and request.method == "OPTIONS":
                 allow = ", ".join(sorted(self.methods or set()))
                 return Response("", status_code=200, headers={"Allow": allow})
 
-            app = request.scope.get("app")
             # 绝大多数应用一个 Flask 钩子都不注册。那种情况下解析钩子列表纯粹是
             # 白花钱，所以先用三个空判断兜住，再决定要不要真的拍平。
             hooks = (
