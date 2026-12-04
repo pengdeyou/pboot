@@ -205,6 +205,32 @@ class PbootAPIRoute(APIRoute):
         #: 该路由是不是 Flask 风格（决定错误响应是 HTML 还是 JSON）
         self.pboot_flask_style: bool = False
 
+    def _pboot_hook_lists(self, app):
+        """注册期把 before/after/url_value 钩子拍平成三个列表，请求期只做遍历。"""
+        names = tuple(getattr(self, "pboot_blueprints", []) or ())
+        fp = (
+            id(app),
+            names,
+            len(app.url_value_preprocessors),
+            len(app.before_request_funcs),
+            len(app.after_request_funcs),
+        )
+        cache = getattr(self, "_pboot_hook_cache", None)
+        if cache is not None and cache[0] == fp:
+            return cache[1]
+        url_pre: list = []
+        before: list = []
+        for name in (None, *names):
+            url_pre.extend(app.url_value_preprocessors.get(name, ()))
+        for name in (None, *names):
+            before.extend(app.before_request_funcs.get(name, ()))
+        after: list = []
+        for name in (None, *names):
+            after.extend(reversed(app.after_request_funcs.get(name, ())))
+        lists = (url_pre, before, after)
+        self._pboot_hook_cache = (fp, lists)
+        return lists
+
     def get_route_handler(
         self,
     ) -> t.Callable[[StarletteRequest], t.Coroutine[t.Any, t.Any, Response]]:
@@ -220,31 +246,25 @@ class PbootAPIRoute(APIRoute):
                 allow = ", ".join(sorted(self.methods or set()))
                 return Response("", status_code=200, headers={"Allow": allow})
 
-            if app is not None:
-                blueprint_names = list(getattr(self, "pboot_blueprints", []))
-                for name in [None, *blueprint_names]:
-                    for func in app.url_value_preprocessors.get(name, []):
-                        await call_hook(func, request)
+            hooks = self._pboot_hook_lists(app) if app is not None else None
 
-                for name in [None, *blueprint_names]:
-                    for func in app.before_request_funcs.get(name, []):
-                        rv = await call_hook(func, request)
-                        if rv is not None:
-                            response = make_response(rv)
-                            break
-                    if response is not None:
+            if hooks is not None:
+                for func in hooks[0]:
+                    await call_hook(func, request)
+                for func in hooks[1]:
+                    rv = await call_hook(func, request)
+                    if rv is not None:
+                        response = make_response(rv)
                         break
 
             if response is None:
                 response = await original_route_handler(request)
 
-            if app is not None:
-                blueprint_names = list(getattr(self, "pboot_blueprints", []))
-                for name in [None, *blueprint_names]:
-                    for func in reversed(app.after_request_funcs.get(name, [])):
-                        rv = await call_hook(func, response)
-                        if rv is not None:
-                            response = rv
+            if hooks is not None:
+                for func in hooks[2]:
+                    rv = await call_hook(func, response)
+                    if rv is not None:
+                        response = rv
 
             ctx = _cv_app.get(None)
             if ctx is not None:
@@ -315,7 +335,8 @@ class PbootContextMiddleware:
 
         ctx = AppContext(app, request)
         ctx.push()
-        request_started.send(app)
+        if request_started.receivers:
+            request_started.send(app)
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
@@ -332,10 +353,13 @@ class PbootContextMiddleware:
             got_request_exception.send(app, exception=e)
             raise
         finally:
-            request_tearing_down.send(app, exc=exc)
+            if request_tearing_down.receivers:
+                request_tearing_down.send(app, exc=exc)
             await ctx.run_teardown(exc)
-            appcontext_tearing_down.send(app, exc=exc)
-            request_finished.send(app)
+            if appcontext_tearing_down.receivers:
+                appcontext_tearing_down.send(app, exc=exc)
+            if request_finished.receivers:
+                request_finished.send(app)
             ctx.pop()
             # Close the uploaded files of forms that were parsed by a
             # Flask-style view, so that temporary files are not leaked.

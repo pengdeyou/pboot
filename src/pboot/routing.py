@@ -508,18 +508,49 @@ def get_request_handler(
         assert isinstance(async_exit_stack, AsyncExitStack), (
             "pboot_inner_astack not found in request scope"
         )
-        with _operation(name="dependencies", function=dependant.call):
-            solved_result = await solve_dependencies(
-                request=request,
-                dependant=dependant,
-                body=body,
-                dependency_overrides_provider=dependency_overrides_provider,
-                async_exit_stack=async_exit_stack,
-                embed_body_fields=embed_body_fields,
+        _plain = (
+            not dependant.dependencies
+            and not dependant.path_params
+            and not dependant.query_params
+            and not dependant.header_params
+            and not dependant.cookie_params
+            and not dependant.body_params
+            and dependant.request_param_name is None
+            and dependant.websocket_param_name is None
+            and dependant.http_connection_param_name is None
+            and dependant.response_param_name is None
+            and dependant.background_tasks_param_name is None
+            and dependant.security_scopes_param_name is None
+        )
+        if _plain:
+            # 与 solve_dependencies 的空响应保持一致：清掉 content-length、
+            # 把 status_code 置空，否则会覆盖路由上声明的 status_code。
+            _empty_response = Response()
+            del _empty_response.headers["content-length"]
+            _empty_response.status_code = None  # type: ignore[assignment]
+            solved_result = SolvedDependency(
+                values={},
+                errors=[],
+                background_tasks=None,
+                response=_empty_response,
+                dependency_cache={},
             )
             if telemetry_data is not None:
                 telemetry_data.values = solved_result.values
                 telemetry_data.errors = solved_result.errors
+        else:
+            with _operation(name="dependencies", function=dependant.call):
+                solved_result = await solve_dependencies(
+                    request=request,
+                    dependant=dependant,
+                    body=body,
+                    dependency_overrides_provider=dependency_overrides_provider,
+                    async_exit_stack=async_exit_stack,
+                    embed_body_fields=embed_body_fields,
+                )
+                if telemetry_data is not None:
+                    telemetry_data.values = solved_result.values
+                    telemetry_data.errors = solved_result.errors
         errors = solved_result.errors
         assert dependant.call  # For types
         if not errors:
@@ -2731,11 +2762,13 @@ class APIRouter(routing.Router):
         self.strict_content_type = strict_content_type
         self.max_body_size = max_body_size
         self._routes_version = 0
+        self._static_route_index: tuple[dict, int] | None = None
         self._low_priority_routes: list[BaseRoute] = []
         self._frontend_routes: _FrontendRouteGroup | None = None
 
     def _mark_routes_changed(self) -> None:
         self._routes_version += 1
+        self._static_route_index = None
 
     def _get_routes_version(self, seen: set[int] | None = None) -> int:
         if seen is None:
@@ -2893,6 +2926,40 @@ class APIRouter(routing.Router):
         if scope["type"] == "lifespan":
             await self.lifespan(scope, receive, send)
             return
+
+        idx = self._static_route_index
+        if idx is None:
+            table: dict = {}
+            dyn_at = len(self.routes)
+            for pos, r in enumerate(self.routes):
+                p_path = getattr(r, "path", None)
+                if (
+                    not isinstance(p_path, str)
+                    or not p_path
+                    or "{" in p_path
+                    or "<" in p_path
+                    or isinstance(r, (routing.Mount, _IncludedRouter))
+                ):
+                    dyn_at = min(dyn_at, pos)
+                    continue
+                for m in getattr(r, "methods", None) or ():
+                    table[(m, p_path)] = (pos, r)
+            idx = (table, dyn_at)
+            self._static_route_index = idx
+        if scope["type"] == "http" and not scope.get("root_path"):
+            hit = idx[0].get((scope["method"], get_route_path(scope)))
+            if hit is not None and hit[0] < idx[1]:
+                _update_scope(
+                    scope,
+                    {"endpoint": hit[1].endpoint, "path_params": {}, "route": hit[1]},
+                )
+                _route_selected(
+                    scope=scope,
+                    path=getattr(hit[1], "path_format", None),
+                    mount=False,
+                )
+                await hit[1].handle(scope, receive, send)
+                return
 
         partial: tuple[BaseRoute, Scope] | None = None
         for route in self.routes:

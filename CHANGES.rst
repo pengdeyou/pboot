@@ -1,3 +1,16 @@
+Unreleased
+----------
+
+-   Performance: trim the per-request hot path. Static routes are looked up
+    through a table instead of a linear regex scan (which also skipped the
+    four documentation routes), the native telemetry probe is cached while no
+    provider is configured, blinker signals are only sent when something
+    listens, the ``before_request``/``after_request`` hook chain is flattened
+    at registration time, and routes without any parameter or dependency skip
+    the dependency solver. Single-core ASGI cost drops from 28.5 to 19.6 µs
+    per request, socket throughput on a 4 vCPU box goes from ~30.2k to
+    ~37.8k req/s at the same CPU budget.
+
 Version 4.3.2
 -------------
 

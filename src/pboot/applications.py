@@ -1282,6 +1282,16 @@ class Pboot(PbootCompatMixin, Starlette):
 
             self.add_route(self.redoc_url, redoc_html, include_in_schema=False)
 
+    def _telemetry_enabled_cached(self) -> bool:
+        cached = getattr(self, "_telemetry_enabled_flag", None)
+        if cached is None:
+            cached = self._native_telemetry.enabled()
+            if not cached:
+                # 只缓存 False：之后若真的配置了 provider，仍能重新探测到 True
+                self._telemetry_enabled_flag = False
+            return cached
+        return cached
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.root_path:
             scope["root_path"] = self.root_path
@@ -1299,7 +1309,7 @@ class Pboot(PbootCompatMixin, Starlette):
         if (
             scope["type"] not in ("http", "websocket")
             or "pboot.telemetry" in scope
-            or not self._native_telemetry.enabled()
+            or not self._telemetry_enabled_cached()
         ):
             await super().__call__(scope, receive, send)
             return
