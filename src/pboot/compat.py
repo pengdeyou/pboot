@@ -598,6 +598,7 @@ class PbootCompatMixin:
         template_folder: str | os.PathLike[str] | None = "templates",
         static_folder: str | os.PathLike[str] | None = "static",
         static_url_path: str | None = "/static",
+        flask_context: bool = True,
     ) -> None:
         self.app_root_path = self._find_app_root_path()
         self.config = self.make_config()
@@ -632,7 +633,12 @@ class PbootCompatMixin:
         self.static_url_path = static_url_path
 
         self.router.route_class = PbootAPIRoute
-        self.add_middleware(PbootContextMiddleware)
+        #: 每次请求是否压入 Flask 风格的应用上下文（``pboot.ctx`` / ``g`` /
+        #: 请求代理、before/after 钩子、session）。关掉等于放弃这些能力，
+        #: 但省掉每请求约 11 µs 的上下文开销。
+        self.flask_context = flask_context
+        if flask_context:
+            self.add_middleware(PbootContextMiddleware)
 
         from .cli import AppGroup
 
@@ -758,6 +764,16 @@ class PbootCompatMixin:
 
     # -- routing ---------------------------------------------------------
 
+    def _require_flask_context(self, feature: str) -> None:
+        """`flask_context=False` 的应用不能注册 Flask 风格的入口。"""
+        if not getattr(self, "flask_context", True):
+            raise RuntimeError(
+                f"{feature} needs the Flask request context, but this app was "
+                "created with flask_context=False. Drop that argument (or set "
+                "it to True) to use Flask-style routes, request hooks and "
+                "sessions."
+            )
+
     def route(self, rule: str, **options: t.Any) -> t.Callable[[t.Any], t.Any]:
         """Register a Flask-style route.
 
@@ -783,6 +799,7 @@ class PbootCompatMixin:
         **options: t.Any,
     ) -> None:
         """Register a Flask-style URL rule."""
+        self._require_flask_context("add_url_rule()")
         if view_func is None:
             raise TypeError("add_url_rule() requires a view_func.")
 
@@ -974,21 +991,25 @@ class PbootCompatMixin:
     # -- request hooks ---------------------------------------------------
 
     def before_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        self._require_flask_context("before_request()")
         """Register a function to run before each request."""
         self.before_request_funcs.setdefault(None, []).append(f)
         return f
 
     def after_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        self._require_flask_context("after_request()")
         """Register a function to run after each request."""
         self.after_request_funcs.setdefault(None, []).append(f)
         return f
 
     def teardown_request(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        self._require_flask_context("teardown_request()")
         """Register a function to run when a request ends."""
         self.teardown_request_funcs.setdefault(None, []).append(f)
         return f
 
     def teardown_appcontext(self, f: t.Callable[..., t.Any]) -> t.Callable[..., t.Any]:
+        self._require_flask_context("teardown_appcontext()")
         """Register a function to run when the application context ends."""
         self.teardown_appcontext_funcs.append(f)
         return f

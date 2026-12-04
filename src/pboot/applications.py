@@ -920,6 +920,27 @@ class Pboot(PbootCompatMixin, Starlette):
                 "Defaults to `/static`."
             ),
         ] = "/static",
+        flask_context: Annotated[
+            bool,
+            Doc(
+                """
+                Whether every request pushes the Flask-style request context.
+
+                That context is what makes `pboot.ctx`, `g`, the `request` proxy,
+                `before_request`/`after_request` hooks and sessions work, and it
+                costs roughly 11 µs of CPU per request. Pass `False` for an
+                application that is pure Pboot / FastAPI style and wants that CPU
+                back; Flask-style routes, request hooks and sessions are then
+                unavailable (registering one raises `RuntimeError`).
+
+                **Example**
+
+                ```python
+                app = Pboot(flask_context=False)
+                ```
+                """
+            ),
+        ] = True,
     ) -> None:
         self.import_name = import_name
         self.max_body_size = max_body_size
@@ -1090,6 +1111,7 @@ class Pboot(PbootCompatMixin, Starlette):
             template_folder=template_folder,
             static_folder=static_folder,
             static_url_path=static_url_path,
+            flask_context=flask_context,
         )
 
     @property

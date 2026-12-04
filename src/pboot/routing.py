@@ -45,7 +45,7 @@ from starlette.datastructures import URL, URLPath
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
-from starlette.requests import Request
+from starlette.requests import ClientDisconnect, Request
 from starlette.responses import (
     JSONResponse,
     PlainTextResponse,
@@ -539,6 +539,33 @@ def _is_json_content_type(value: str) -> bool:
     return subtype == "json" or subtype.endswith("+json")
 
 
+async def _read_body_bytes(request: Request) -> bytes:
+    """取完整的请求体字节，尽量不做重复工作。
+
+    优先用上下文中间件已经缓冲好的字节（``pboot_buffered_body``）。没有这层
+    中间件时（``flask_context=False``）直接读 ``receive``，并把结果写回
+    ``request._body``，避免 ``Request.body()`` 里那条 async generator。
+    """
+    body = request.scope.get("pboot_buffered_body")
+    if body is not None:
+        return body
+    if hasattr(request, "_body"):
+        return request._body  # ty: ignore[unresolved-attribute]
+    chunks: list[bytes] = []
+    more_body = True
+    while more_body:
+        message = await request._receive()  # ty: ignore[unresolved-attribute]
+        if message["type"] == "http.disconnect":
+            raise ClientDisconnect()
+        chunks.append(message.get("body", b""))
+        more_body = message.get("more_body", False)
+    body = b"".join(chunks)
+    # 与 Request.body() 读完之后的内部状态保持一致，后续再读拿到同一份字节。
+    request._body = body  # ty: ignore[unresolved-attribute]
+    request._stream_consumed = True  # ty: ignore[unresolved-attribute]
+    return body
+
+
 async def _read_json_body(
     request: Request,
     *,
@@ -553,9 +580,7 @@ async def _read_json_body(
     抛 400，与通用路径完全一致。
     """
     try:
-        body_bytes = request.scope.get("pboot_buffered_body")
-        if body_bytes is None:
-            body_bytes = await request.body()
+        body_bytes = await _read_body_bytes(request)
         if not body_bytes:
             return Undefined
         json_body: Any = Undefined

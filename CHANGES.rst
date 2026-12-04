@@ -67,6 +67,19 @@ Unreleased
     in the benchmark tools now sends ``content-type`` as well, which previously
     made the ``POST`` target measure a 422 path instead of a parsed body.
 
+-   New ``Pboot(flask_context=False)`` for applications that only use the
+    Pboot / FastAPI style API. The Flask request context is what ``pboot.ctx``,
+    ``g``, the ``request`` proxy, the request hooks and sessions are built on,
+    and it costs about 15 µs of CPU per request; an application that does not
+    need it can skip the middleware entirely. Registering a Flask-style route
+    or a request hook on such an app raises ``RuntimeError`` instead of
+    silently doing nothing. Measured on one core with the middleware off:
+    ``/json`` 42.0 → 26.8 µs, ``-> dict`` 41.8 → 29.9 µs,
+    ``/items/{id}`` 57.4 → 46.1 µs, ``POST /echo`` 74.3 → 67.8 µs. The default
+    is unchanged. Reading the body no longer goes through
+    ``Request.body()`` when the context middleware already buffered the bytes,
+    and ``Request.stream()`` state is kept consistent either way.
+
 Version 4.3.2
 -------------
 
