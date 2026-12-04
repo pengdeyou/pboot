@@ -121,6 +121,26 @@ from pboot.utils import (
 )
 
 
+async def _dispatch_route_exception(
+    exc: Exception,
+    request: Request,
+    scope: Scope,
+    receive: Receive,
+    send: Send,
+) -> None:
+    """把已经抛出的异常交给路由这一层的异常处理器。
+
+    ``wrap_app_handling_exceptions`` 的语义是"跑应用、捕获异常、找处理器、
+    发送处理器返回的响应"。这里应用已经跑完并抛了异常，于是用一个只负责
+    重新抛出的空应用把异常送回原封装，行为和直接包起来跑完全一致。
+    """
+
+    async def _raise(scope: Scope, receive: Receive, send: Send) -> None:
+        raise exc
+
+    await wrap_app_handling_exceptions(_raise, request)(scope, receive, send)
+
+
 # Copy of starlette.routing.request_response modified to include the
 # dependencies' AsyncExitStack
 def request_response(
@@ -147,12 +167,15 @@ def request_response(
 
         async def lean_app(scope: Scope, receive: Receive, send: Send) -> None:
             request = Request(scope, receive, send)
-
-            async def call(scope: Scope, receive: Receive, send: Send) -> None:
+            try:
                 response = await f(request)
-                await response(scope, receive, send)
-
-            await wrap_app_handling_exceptions(call, request)(scope, receive, send)
+            except Exception as exc:
+                # 正常路径不再经过 wrap_app_handling_exceptions：它每请求都要
+                # 查一次 scope、建两个闭包。只有真出错时才退回同一套处理逻辑，
+                # 处理器查找、响应发送与异常对象清理都和原来逐行一致。
+                await _dispatch_route_exception(exc, request, scope, receive, send)
+                return
+            await response(scope, receive, send)
 
         return lean_app
 
@@ -809,8 +832,13 @@ def get_request_handler(
                 telemetry_data.errors = errors
 
             if is_coroutine:
-                with _operation(name="endpoint", function=endpoint):
+                if telemetry_data is None:
+                    # 没有 telemetry 时 _operation() 必然返回空操作，省掉这次
+                    # 函数调用 + contextvar 查询。
                     raw_response = await endpoint(**values)  # ty: ignore[not-callable]
+                else:
+                    with _operation(name="endpoint", function=endpoint):
+                        raw_response = await endpoint(**values)  # ty: ignore[not-callable]
             else:
                 raw_response = await run_endpoint_function(
                     dependant=dependant, values=values, is_coroutine=False
@@ -838,12 +866,13 @@ def get_request_handler(
                 response.body = b""
             return response
 
-        if lean_plain:
-            lean_app._pboot_lean = "plain"  # ty: ignore[unresolved-attribute]
-            # 只有这条路由确实不碰 body、也不用 solve_dependencies 时才能跳过栈。
-            lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
-        else:
-            lean_app._pboot_lean = "body" if read_body else "params"  # ty: ignore[unresolved-attribute]
+        # 这三条精简路径都不碰 solve_dependencies / _solve_generator，全库只有
+        # 它们会读 pboot_inner_astack / pboot_function_astack，所以两个
+        # AsyncExitStack 可以一起省掉。
+        lean_app._pboot_lean = (  # ty: ignore[unresolved-attribute]
+            "body" if read_body else ("params" if solve_params else "plain")
+        )
+        lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
         return lean_app
 
     plain_route = _dependant_is_plain(dependant)
@@ -3461,16 +3490,19 @@ class APIRouter(routing.Router):
         if scope["type"] == "http" and not scope.get("root_path"):
             hit = idx[0].get((scope["method"], get_route_path(scope)))
             if hit is not None and hit[0] < idx[1]:
-                _update_scope(
-                    scope,
-                    {"endpoint": hit[1].endpoint, "path_params": {}, "route": hit[1]},
-                )
-                _route_selected(
-                    scope=scope,
-                    path=getattr(hit[1], "path_format", None),
-                    mount=False,
-                )
-                await hit[1].handle(scope, receive, send)
+                route = hit[1]
+                # 等价于 _update_scope(scope, {...})：这个子 scope 里没有
+                # pboot 私有键，所以直接写三个键，省一次字典构造 + update。
+                scope["endpoint"] = route.endpoint
+                scope["path_params"] = {}
+                scope["route"] = route
+                if scope.get("pboot.telemetry") is not None:
+                    _route_selected(
+                        scope=scope,
+                        path=getattr(route, "path_format", None),
+                        mount=False,
+                    )
+                await route.handle(scope, receive, send)
                 return
 
         partial: tuple[BaseRoute, Scope] | None = None

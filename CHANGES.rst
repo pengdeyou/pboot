@@ -80,6 +80,26 @@ Unreleased
     ``Request.body()`` when the context middleware already buffered the bytes,
     and ``Request.stream()`` state is kept consistent either way.
 
+-   Performance, fifth pass. Routes on the compiled handler no longer go
+    through ``request_response()``'s exception wrapper on the happy path: the
+    scope lookup and the two closures it builds per request are gone, and the
+    handler is called from a single frame. Exceptions still reach
+    ``wrap_app_handling_exceptions()`` — the handler is re-raised into it, so
+    the handler lookup, the response it sends and the traceback cleanup are
+    byte for byte the same, just only on the error path. Routes without
+    parameters and without a body also stop paying for the two
+    ``AsyncExitStack`` objects (the file stack still exists, nothing reads the
+    two request stacks unless ``solve_dependencies()`` runs), ``_operation()``
+    is skipped when no telemetry is attached instead of returning an empty
+    context manager, the static route hit path writes its three scope keys
+    directly, and ``AsyncExitStackMiddleware`` drops the ``__aenter__``
+    round-trip while keeping ``__aexit__`` semantics. Single core, against the
+    previous commit: ``/json`` 42.0 → 33.0 µs, ``-> dict`` 41.8 → 36.0 µs,
+    ``/items/{id}`` 57.4 → 50.4 µs, ``POST /echo`` 74.3 → 66.8 µs; with
+    ``flask_context=False``: 26.8 → 21.0, 29.9 → 24.5, 46.1 → 38.7,
+    67.8 → 58.2 µs. ``tests/`` is 358 green and the 24 body shapes plus the 29
+    parameter shapes still match the recorded baseline byte for byte.
+
 Version 4.3.2
 -------------
 
