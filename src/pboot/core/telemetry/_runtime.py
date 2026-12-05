@@ -5,13 +5,13 @@ from collections.abc import Callable
 from typing import Any, cast
 from urllib.parse import urlsplit
 
-from anyio.to_thread import run_sync
 from opentelemetry import _logs, metrics, trace
-from pboot.kernel.types import ASGIApp, Message, Receive, Scope, Send
 
+from pboot.aio.to_thread import run_sync
 from pboot.core._internal.logger import logger
 from pboot.core.exceptions import PbootError
 from pboot.core.telemetry._api import TelemetryConfig, _unconfigured
+from pboot.kernel.types import ASGIApp, Message, Receive, Scope, Send
 
 _lock = threading.RLock()
 _owned: list[Any] = []

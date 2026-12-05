@@ -448,9 +448,8 @@ def test_blueprint_app_hooks(app, client):
 def test_cli_examples(tmp_dir, monkeypatch):
     """docs/cli.md 的自定义命令。"""
 
-    from click.testing import CliRunner
-
-    from pboot.core.cli import cli
+    from pboot.cli import main as cli
+    from pboot.cli.testing import CliRunner
 
     module_dir = tmp_dir / "clicmd_docs"
     if not module_dir.exists():

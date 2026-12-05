@@ -1,3 +1,5 @@
-from pboot.core.cli import main
+import sys
 
-main()
+from pboot.cli import main
+
+sys.exit(main())

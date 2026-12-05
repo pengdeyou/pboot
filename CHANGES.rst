@@ -1,3 +1,15 @@
+Version 6.4.0
+-------------
+
+-   ``anyio`` is replaced by ``pboot-aio``: concurrency primitives now come from
+    ``pboot.aio``, the in-house fork of AnyIO 4.16.1. ``pboot`` and
+    ``pboot-kernel`` depend on ``pboot-aio>=4.16.1``, so a plain ``pip install
+    pboot`` no longer pulls upstream AnyIO.
+-   ``click`` is replaced by ``pboot-cli``, the argparse rewrite of the CLI.
+    ``pboot.cli`` is now the implementation and ``pboot.core.cli`` re-exports it
+    for compatibility; ``pboot.cli.testing.CliRunner`` takes the place of
+    ``click.testing.CliRunner``.
+
 Version 6.3.0
 -------------
 

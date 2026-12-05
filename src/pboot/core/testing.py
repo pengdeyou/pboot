@@ -5,7 +5,7 @@ from __future__ import annotations
 import typing as t
 from contextlib import contextmanager
 
-from click.testing import CliRunner
+from pboot.cli.testing import CliRunner
 from pboot.kernel.testclient import TestClient
 
 from .ctx import AppContext

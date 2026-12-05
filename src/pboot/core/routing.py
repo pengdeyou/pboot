@@ -34,33 +34,8 @@ from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 from typing import Annotated, Any, Literal, Protocol, TypeVar, cast
 
-import anyio
-from pboot.typing.doc import Doc
-from anyio.abc import ObjectReceiveStream
-from pboot.kernel import routing
-from pboot.kernel._exception_handler import wrap_app_handling_exceptions
-from pboot.kernel._utils import get_route_path, is_async_callable
-from pboot.kernel.concurrency import iterate_in_threadpool, run_in_threadpool
-from pboot.kernel.convertors import StringConvertor
-from pboot.kernel.datastructures import URL, URLPath
-from pboot.kernel.exceptions import HTTPException
-from pboot.kernel.middleware import Middleware
-from pboot.kernel.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
-from pboot.kernel.requests import ClientDisconnect, Request
-from pboot.kernel.responses import (
-    JSONResponse,
-    PlainTextResponse,
-    RedirectResponse,
-    Response,
-    StreamingResponse,
-)
-from pboot.kernel.routing import BaseRoute, Match, NoMatchFound, compile_path, get_name
-from pboot.kernel.routing import Mount as Mount  # noqa
-from pboot.kernel.staticfiles import StaticFiles
-from pboot.kernel.types import AppType, ASGIApp, Lifespan, Receive, Scope, Send
-from pboot.kernel.websockets import WebSocket
-from pboot.typing import deprecated
-
+import pboot.aio
+from pboot.aio.abc import ObjectReceiveStream
 from pboot.core import params
 from pboot.core._compat import ModelField, Undefined, lenient_issubclass
 from pboot.core._internal.body_limit import (
@@ -126,6 +101,30 @@ from pboot.core.telemetry._api import (
     _validation_failed,
 )
 from pboot.core.types import DecoratedCallable, IncEx
+from pboot.kernel import routing
+from pboot.kernel._exception_handler import wrap_app_handling_exceptions
+from pboot.kernel._utils import get_route_path, is_async_callable
+from pboot.kernel.concurrency import iterate_in_threadpool, run_in_threadpool
+from pboot.kernel.convertors import StringConvertor
+from pboot.kernel.datastructures import URL, URLPath
+from pboot.kernel.exceptions import HTTPException
+from pboot.kernel.middleware import Middleware
+from pboot.kernel.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
+from pboot.kernel.requests import ClientDisconnect, Request
+from pboot.kernel.responses import (
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
+from pboot.kernel.routing import BaseRoute, Match, NoMatchFound, compile_path, get_name
+from pboot.kernel.routing import Mount as Mount  # noqa
+from pboot.kernel.staticfiles import StaticFiles
+from pboot.kernel.types import AppType, ASGIApp, Lifespan, Receive, Scope, Send
+from pboot.kernel.websockets import WebSocket
+from pboot.typing import deprecated
+from pboot.typing.doc import Doc
 
 
 async def _dispatch_route_exception(
@@ -1261,7 +1260,7 @@ def get_request_handler(
                     # Use a memory stream to decouple generator iteration
                     # from the keepalive timer. A producer task pulls items
                     # from the generator independently, so
-                    # `anyio.fail_after` never wraps the generator's
+                    # `pboot.aio.fail_after` never wraps the generator's
                     # `__anext__` directly - avoiding CancelledError that
                     # would finalize the generator and also working for sync
                     # generators running in a thread pool.
@@ -1272,7 +1271,7 @@ def get_request_handler(
                     # streaming response completes — not by async generator
                     # finalization via GeneratorExit.
                     # Ref: https://peps.python.org/pep-0789/
-                    send_stream, receive_stream = anyio.create_memory_object_stream[
+                    send_stream, receive_stream = pboot.aio.create_memory_object_stream[
                         bytes
                     ](max_buffer_size=1)
 
@@ -1282,7 +1281,7 @@ def get_request_handler(
                                 await send_stream.send(_serialize_sse_item(raw_item))
 
                     send_keepalive, receive_keepalive = (
-                        anyio.create_memory_object_stream[bytes](max_buffer_size=1)
+                        pboot.aio.create_memory_object_stream[bytes](max_buffer_size=1)
                     )
 
                     async def _keepalive_inserter() -> None:
@@ -1292,15 +1291,15 @@ def get_request_handler(
                             try:
                                 while True:
                                     try:
-                                        with anyio.fail_after(_PING_INTERVAL):
+                                        with pboot.aio.fail_after(_PING_INTERVAL):
                                             data = await receive_stream.receive()
                                         await send_keepalive.send(data)
                                     except TimeoutError:
                                         await send_keepalive.send(KEEPALIVE_COMMENT)
-                            except anyio.EndOfStream:
+                            except pboot.aio.EndOfStream:
                                 pass
 
-                    async with anyio.create_task_group() as tg:
+                    async with pboot.aio.create_task_group() as tg:
                         tg.start_soon(_producer)
                         tg.start_soon(_keepalive_inserter)
                         yield receive_keepalive
@@ -1325,7 +1324,7 @@ def get_request_handler(
                         # Guarantee a checkpoint so cancellation can be
                         # delivered even when the producer is faster than
                         # the consumer and receive() never suspends.
-                        await anyio.sleep(0)
+                        await pboot.aio.sleep(0)
 
                 sse_stream_content: AsyncIterator[bytes] | Iterator[bytes] = (
                     _sse_with_checkpoints(sse_receive_stream)
@@ -1357,7 +1356,7 @@ def get_request_handler(
                             yield _serialize_item(item)
                             # To allow for cancellation to trigger
                             # Ref: https://github.com/pboot/pboot/issues/14680
-                            await anyio.sleep(0)
+                            await pboot.aio.sleep(0)
 
                     jsonl_stream_content: AsyncIterator[bytes] | Iterator[bytes] = (
                         _async_stream_jsonl()
@@ -1393,7 +1392,7 @@ def get_request_handler(
                             yield chunk
                             # To allow for cancellation to trigger
                             # Ref: https://github.com/pboot/pboot/issues/14680
-                            await anyio.sleep(0)
+                            await pboot.aio.sleep(0)
 
                     gen = _async_stream_raw(gen)
                 response_args = _build_response_args(

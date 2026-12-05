@@ -1,7 +1,7 @@
 import sys
 
 import pytest
-from click.testing import CliRunner
+from pboot.cli.testing import CliRunner
 
 from pboot.core.cli import NoAppException, cli, find_best_app, load_app, prepare_import
 

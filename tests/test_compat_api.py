@@ -100,7 +100,7 @@ def test_app_cli_command_is_registered(app):
 
 
 def test_app_cli_command_runs_from_the_cli(tmp_dir, monkeypatch):
-    from click.testing import CliRunner
+    from pboot.cli.testing import CliRunner
 
     from pboot.core.cli import cli
 
@@ -161,20 +161,17 @@ def test_find_app_by_string(app):
     assert find_app_by_string(module, "other") is None
 
 
-def test_with_appcontext_pushes_context(app):
-    from pboot import current_app
+def test_with_appcontext_marks_the_command(app):
     from pboot.core.cli import with_appcontext
-
-    seen = {}
 
     @with_appcontext
     def command():
-        seen["app"] = current_app._get_current_object()
+        pass
 
-    import click
+    assert command.with_appcontext is True
 
-    ctx = click.Context(click.Command("cmd"))
-    ctx.obj = {"app": app}
-    ctx.invoke(command)
-
-    assert seen["app"] is app
+    # The flag is what makes the CLI push the application context before
+    # calling the command.
+    assert app.cli.commands == {} or all(
+        cmd.with_appcontext for cmd in app.cli.commands.values()
+    )

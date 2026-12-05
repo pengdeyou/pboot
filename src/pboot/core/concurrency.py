@@ -4,9 +4,9 @@ from contextlib import asynccontextmanager as asynccontextmanager
 from typing import TypeVar
 from weakref import WeakKeyDictionary
 
-import anyio.to_thread
-from anyio import CancelScope, CapacityLimiter, Semaphore
-from anyio.lowlevel import RunVar, checkpoint_if_cancelled
+import pboot.aio.to_thread
+from pboot.aio import CancelScope, CapacityLimiter, Semaphore
+from pboot.aio.lowlevel import RunVar, checkpoint_if_cancelled
 from pboot.kernel.concurrency import iterate_in_threadpool as iterate_in_threadpool  # noqa
 from pboot.kernel.concurrency import run_in_threadpool as run_in_threadpool  # noqa
 from pboot.kernel.concurrency import (
@@ -40,7 +40,7 @@ async def contextmanager_in_threadpool(
     except BaseException as e:
         with CancelScope(shield=True):
             ok = bool(
-                await anyio.to_thread.run_sync(
+                await pboot.aio.to_thread.run_sync(
                     cm.__exit__, type(e), e, e.__traceback__, limiter=exit_limiter
                 )
             )
@@ -48,7 +48,7 @@ async def contextmanager_in_threadpool(
             raise
     else:
         with CancelScope(shield=True):
-            await anyio.to_thread.run_sync(
+            await pboot.aio.to_thread.run_sync(
                 cm.__exit__, None, None, None, limiter=exit_limiter
             )
 
