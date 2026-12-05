@@ -151,7 +151,11 @@ def _request_key() -> object:
 def _get_request_telemetry(
     context: "Context | None" = None,
 ) -> _RequestTelemetry | None:
-    from opentelemetry import context as otel_context
+    # opentelemetry 是可选依赖；没装就等于没有遥测上下文。
+    try:
+        from opentelemetry import context as otel_context
+    except ModuleNotFoundError:
+        return None
 
     value = otel_context.get_value(_request_key(), context)
     return value if isinstance(value, _RequestTelemetry) else None

@@ -20,6 +20,19 @@ from pboot.kernel.middleware.errors import ServerErrorMiddleware
 from pboot.kernel.requests import Request
 from pboot.kernel.types import Receive, Scope, Send
 
+def _record_exception(scope: Scope, exc: Exception) -> None:
+    """把异常记到当前 span 上。
+
+    遥测是可选依赖（``pboot[otel]``），没装就什么都不做：正常路径不该付导入的
+    钱，更没有理由因为它缺装而把一个 500 变成导入错误。
+    """
+    try:
+        from pboot.core.telemetry import _asgi
+    except ModuleNotFoundError:
+        return
+    _asgi._exception(scope=scope, exc=exc)
+
+
 from pboot.core.middleware.exceptions import _RESPONSE_STARTED_KEY
 
 
@@ -31,9 +44,7 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
             try:
                 await self.app(scope, receive, send)
             except Exception as exc:
-                from pboot.core.telemetry import _asgi
-
-                _asgi._exception(scope=scope, exc=exc)
+                _record_exception(scope, exc)
                 raise
             return
 
@@ -45,10 +56,7 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
             await self.app(scope, receive, send)
         except Exception as exc:
             # 走到这里说明里层没有处理器接手：先记遥测，再走 500 分支。
-            # 遥测模块会拉起 opentelemetry，正常路径上不该付这个钱，所以按需导入。
-            from pboot.core.telemetry import _asgi
-
-            _asgi._exception(scope=scope, exc=exc)
+            _record_exception(scope, exc)
             request = Request(scope)
             if self.debug:
                 response = await run_in_threadpool(self.debug_response, request, exc)

@@ -1342,9 +1342,30 @@ class Pboot(PbootCompatMixin, Starlette):
             )
         return telemetry
 
+    def _telemetry_available(self) -> bool:
+        """opentelemetry 是否装得上。
+
+        它是 ``pboot[otel]`` 的可选依赖，默认安装里没有；这种情况下整条遥测链路
+        ——包括 import ——都要跳过，否则第一个请求就会 ModuleNotFoundError。
+        用 ``find_spec`` 探测而不是 import，避免为了判断可用性先付 30 ms。
+        """
+        available = self.__dict__.get("_telemetry_available_flag")
+        if available is None:
+            from importlib.util import find_spec
+
+            try:
+                available = find_spec("opentelemetry") is not None
+            except (ImportError, ValueError):  # pragma: no cover - 坏掉的 sys.path
+                available = False
+            self.__dict__["_telemetry_available_flag"] = available
+        return available
+
     def _telemetry_enabled_cached(self) -> bool:
         cached = getattr(self, "_telemetry_enabled_flag", None)
         if cached is None:
+            if not self._telemetry_available():
+                self._telemetry_enabled_flag = False
+                return False
             cached = self._native_telemetry.enabled()
             if not cached:
                 # 只缓存 False：之后若真的配置了 provider，仍能重新探测到 True
@@ -1355,7 +1376,7 @@ class Pboot(PbootCompatMixin, Starlette):
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if self.root_path:
             scope["root_path"] = self.root_path
-        if scope["type"] == "lifespan":
+        if scope["type"] == "lifespan" and self._telemetry_available():
             from pboot.core.telemetry._runtime import lifespan
 
             await lifespan(

@@ -1,3 +1,21 @@
+Version 6.1.3
+-------------
+
+-   Same guard as 6.1.2, but decided by ``find_spec("opentelemetry")``: the
+    configuration cannot answer the question, because telemetry also switches
+    on when an application registers a provider itself while every flag keeps
+    its default.
+
+Version 6.1.2
+-------------
+
+-   ``import pboot`` without the ``[otel]`` extra raised ``ModuleNotFoundError``
+    on the first request: the telemetry middleware was consulted before the
+    configuration was looked at, and importing it pulls opentelemetry. The
+    request path and the lifespan handler now check the configuration first,
+    so nothing from opentelemetry is imported unless ``telemetry=`` asks for
+    it.
+
 Version 6.1.1
 -------------
 
