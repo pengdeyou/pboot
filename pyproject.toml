@@ -1,7 +1,7 @@
 [project]
 name = "pboot"
 version = "5.0.0"
-description = "A Pydantic/FastAPI-based framework for building complex web applications."
+description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE.txt"]
