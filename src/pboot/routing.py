@@ -70,6 +70,10 @@ from pboot._internal.body_limit import (
     wrap_app_with_body_limit,
 )
 from pboot._internal.form_limits import _FormLimits, _validate_form_limits
+from pboot._internal.json_fast import (
+    _encode_json_fast,
+    _FastJSONResponse,
+)
 from pboot._internal.utils import (
     create_model_field,
     generate_unique_id,
@@ -379,67 +383,6 @@ def _encode_json_body(data: Any) -> bytes:
         return json.dumps(_normalize_non_finite_floats(data)).encode("utf-8")
 
 
-try:  # pragma: no branch - CPython 的 C 加速模块，纯 Python 构建时走回退
-    from json.encoder import c_make_encoder, encode_basestring
-
-    # ``json.dumps`` 每次调用都会重建一次编码器（即便走 C 加速也要现建迭代器），
-    # 对短小的响应体来说，这部分固定开销比真正编码还大。这里按
-    # ``ensure_ascii=False, allow_nan=False, separators=(",", ":")`` 一次性建好
-    # C 迭代器复用，输出与 ``JSONResponse`` 逐字节一致。
-    _JSON_MARKERS: dict[int, Any] = {}
-    _JSON_ITER: Any = c_make_encoder(
-        _JSON_MARKERS, None, encode_basestring, None, ":", ",", False, False, False
-    )
-except (ImportError, AttributeError):  # pragma: no cover - 无 C 加速的构建
-    _JSON_MARKERS = {}
-    _JSON_ITER = None
-
-
-def _encode_json_fast(data: Any) -> bytes | None:
-    """Serialize with the same arguments JSONResponse uses; ``None`` if it fails."""
-    try:
-        if _JSON_ITER is not None:
-            return "".join(_JSON_ITER(data, 0)).encode("utf-8")
-        return json.dumps(
-            data,
-            ensure_ascii=False,
-            allow_nan=False,
-            indent=None,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    except (TypeError, ValueError):
-        # 共享的循环检测表在异常中途可能残留条目，留着会让后续同 id 的对象
-        # 被误判成循环引用；这里清掉，未污染时是空 dict，成本可忽略。
-        if _JSON_MARKERS:
-            _JSON_MARKERS.clear()
-        return None
-
-
-class _FastJSONResponse(Response):
-    """``Response`` that skips ``init_headers`` for the fixed JSON header set.
-
-    ``Response.__init__`` 每次都要重算 content-length/content-type 再建
-    ``MutableHeaders``，实测占掉两微秒，而热路径上的头是固定的：直接写死
-    ``raw_headers``，语义与 ``JSONResponse`` 完全一致。
-    """
-
-    media_type = "application/json"
-
-    def __init__(
-        self,
-        body: bytes,
-        status_code: int | None = 200,
-        background: Any | None = None,
-    ) -> None:
-        self.status_code = 200 if status_code is None else status_code
-        self.background = background
-        self.body = body
-        self.raw_headers = [
-            (b"content-length", b"%d" % len(body)),
-            (b"content-type", b"application/json"),
-        ]
-
-
 def _normalize_non_finite_floats(data: Any) -> Any:
     """Replace non-finite values in JSON-compatible data, preserving dict keys."""
     if isinstance(data, float):
@@ -449,6 +392,61 @@ def _normalize_non_finite_floats(data: Any) -> Any:
     if isinstance(data, list):
         return [_normalize_non_finite_floats(value) for value in data]
     return data
+
+
+def _is_transparent_response_field(
+    field: ModelField | None,
+    include: IncEx | None = None,
+    exclude: IncEx | None = None,
+    exclude_unset: bool = False,
+    exclude_defaults: bool = False,
+    exclude_none: bool = False,
+) -> bool:
+    """``-> Any`` 声明的响应字段：pydantic 那一趟纯属白跑。
+
+    ``TypeAdapter(Any).validate_python(x)`` 就是恒等函数（不会失败），
+    ``dump_json`` 对 JSON 原生数据的输出与 ``_encode_json_fast`` 逐字节相同。
+    所以只要没开 include/exclude/exclude_* 这些会真正筛字段的开关，就可以直接
+    编码，把 pydantic 的校验 + Rust 序列化两步省掉；编码失败（datetime、ORM
+    对象等）时再退回 ``serialize_response``，语义和以前完全一致。
+    """
+    return (
+        field is not None
+        and field.field_info.annotation is Any
+        and include is None
+        and exclude is None
+        and not exclude_unset
+        and not exclude_defaults
+        and not exclude_none
+    )
+
+
+def _any_response_serializer(
+    response_field: ModelField,
+    *,
+    is_coroutine: bool,
+    endpoint_ctx: EndpointContext,
+    endpoint_path: str | None,
+) -> Any:
+    """为透明响应字段造一个"先快编码、失败再走 pydantic"的序列化器。"""
+
+    async def serialize_any(
+        *, response_content: Any, request: Request | None = None
+    ) -> Any:
+        content = _encode_json_fast(response_content)
+        if content is not None:
+            return content
+        return await serialize_response(
+            field=response_field,
+            response_content=response_content,
+            is_coroutine=is_coroutine,
+            endpoint_ctx=endpoint_ctx,
+            dump_json=True,
+            request=request,
+            endpoint_path=endpoint_path,
+        )
+
+    return serialize_any
 
 
 async def serialize_response(
@@ -758,6 +756,16 @@ def get_request_handler(
         and not _is_async_gen_callable(dependant.call)
         and not _is_gen_callable(dependant.call)
     )
+    # ``-> Any`` 的响应字段校验恒等、序列化等价于直接 JSON 编码，请求期可以
+    # 完全跳过 pydantic（见 _is_transparent_response_field）。
+    transparent_response = _is_transparent_response_field(
+        response_field,
+        response_model_include,
+        response_model_exclude,
+        response_model_exclude_unset,
+        response_model_exclude_defaults,
+        response_model_exclude_none,
+    )
     lean_no_injections = (
         not dependant.dependencies
         and not dependant.header_params
@@ -818,8 +826,19 @@ def get_request_handler(
 
         # 有返回注解时仍然要走 pydantic 的响应校验与序列化（语义不变），
         # 但参数在注册期就绑好，不再每请求拼十几个关键字实参。
-        serialize = (
-            functools.partial(
+        if response_field is None:
+            serialize = None
+        elif transparent_response:
+            # 透明字段：省掉 pydantic 的校验 + Rust 序列化，直接编码；
+            # 编码不了再退回同一条 pydantic 路径。
+            serialize = _any_response_serializer(
+                response_field,
+                is_coroutine=is_coroutine,
+                endpoint_ctx=endpoint_ctx,
+                endpoint_path=dependant.path,
+            )
+        else:
+            serialize = functools.partial(
                 serialize_response,
                 field=response_field,
                 include=response_model_include,
@@ -833,9 +852,6 @@ def get_request_handler(
                 dump_json=True,
                 endpoint_path=dependant.path,
             )
-            if response_field is not None
-            else None
-        )
         endpoint_path = dependant.path
         strict_ct = actual_strict_content_type
         body_fields = dependant.body_params
@@ -1408,7 +1424,9 @@ def get_request_handler(
                         response_class, DefaultPlaceholder
                     )
                     response = None
-                    if response_field is None and actual_response_class is JSONResponse:
+                    if (
+                        response_field is None or transparent_response
+                    ) and actual_response_class is JSONResponse:
                         # 绝大多数接口直接返回 dict/list，走一遍 jsonable_encoder
                         # 再让 JSONResponse 重新 dumps 是白跑的：先按同一套参数
                         # 序列化一次，成功就直接用 bytes 建 Response。

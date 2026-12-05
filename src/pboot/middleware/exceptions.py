@@ -34,6 +34,18 @@ from starlette.websockets import WebSocket
 class FastExceptionMiddleware(ExceptionMiddleware):
     """复用 Starlette 的处理器注册逻辑，只替换 ``__call__``。"""
 
+    def __init__(self, app, handlers=None, debug: bool = False) -> None:
+        super().__init__(app, handlers=handlers, debug=debug)
+        # 处理器表在 __init__ 里就固定了，是不是协程函数不必每请求用
+        # inspect 重新判断（一次约 0.6 µs；只在出错时才走，但 404 走得多）。
+        self._async_handler_ids = {
+            id(handler): is_async_callable(handler)
+            for handler in (
+                *self._exception_handlers.values(),
+                *self._status_handlers.values(),
+            )
+        }
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
             await self.app(scope, receive, send)
@@ -73,7 +85,11 @@ class FastExceptionMiddleware(ExceptionMiddleware):
             else:
                 conn = WebSocket(scope, receive, send)
 
-            if is_async_callable(handler):
+            is_async = self._async_handler_ids.get(id(handler))
+            if is_async is None:
+                # 处理器是中间件栈建好之后才注册的，退回一次现场判断。
+                is_async = is_async_callable(handler)
+            if is_async:
                 response = await handler(conn, exc)
             else:
                 response = await run_in_threadpool(handler, conn, exc)
@@ -163,7 +179,11 @@ class ExceptionExitStackMiddleware(FastExceptionMiddleware):
             else:
                 conn = WebSocket(scope, receive, send)
 
-            if is_async_callable(handler):
+            is_async = self._async_handler_ids.get(id(handler))
+            if is_async is None:
+                # 处理器是中间件栈建好之后才注册的，退回一次现场判断。
+                is_async = is_async_callable(handler)
+            if is_async:
                 response = await handler(conn, exc)
             else:
                 response = await run_in_threadpool(handler, conn, exc)

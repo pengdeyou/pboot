@@ -349,6 +349,36 @@ Unreleased
     ``/redoc``, every security scheme, the template helpers and
     ``python -m pboot --help`` all checked by hand.
 
+-   Performance, twentieth pass, on the parts of a response that both the
+    router and the error handlers were re-doing. ``-> Any`` is not a response
+    model in any meaningful sense — ``TypeAdapter(Any)`` validates by identity
+    and its ``dump_json`` output is byte for byte what the pre-built C encoder
+    already produces — yet every route declared that way paid for pydantic's
+    validation and Rust serializer on the way out. Such a field is now called
+    transparent at registration time and encoded directly, falling back to the
+    old pydantic path whenever the value is not JSON native (``datetime``,
+    ``Decimal``, sets, ORM objects), so nothing observable changes. The default
+    error handlers had the same problem from the other side: 404, 405 and 422
+    built a stock ``JSONResponse``, which re-runs ``json.dumps`` and rebuilds
+    the two static headers through ``init_headers``, for a body that is always
+    one ``detail`` key; they now use the fast encoder and the header-shortcut
+    response, and only fall back when the exception carries extra headers
+    (405's ``Allow``). The exception middleware also stops asking ``inspect``
+    whether each registered handler is a coroutine function on every request —
+    the handler table is fixed when the middleware is built, so that answer is
+    computed once. The encoder and the fast response moved to
+    ``pboot._internal.json_fast`` so the error handlers can use them without
+    importing the router. Interleaved A/B against the previous commit, same
+    process, five alternating rounds of 40k requests each, min of the rounds:
+    ``GET /json`` 23.44 → 19.38 µs, ``GET /items/{id}`` 43.71 → 37.50 µs,
+    ``POST /echo`` 68.62 → 61.57 µs, ``GET /missing`` 48.78 → 27.53 µs. The
+    byte level guarantees hold: 391 tests green, the body and parameter
+    snapshots identical, and a new comparison over eighteen responses
+    (``-> Any`` payloads including ``datetime``/``Decimal``/NaN/sets,
+    ``response_model_include``/``exclude_none``, 204, 405 with ``Allow``,
+    Flask style 404, 422 from query and body validation) is byte identical to
+    the previous commit.
+
 -   Layout. The package now has one boundary instead of forty-three flat modules:
     the package root is the public surface, ``_internal/`` is everything else.
     Twelve modules that nothing outside Pboot imports moved there under clearer

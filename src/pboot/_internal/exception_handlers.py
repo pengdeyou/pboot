@@ -2,9 +2,10 @@ from http import HTTPStatus
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, Response
+from starlette.responses import HTMLResponse, Response
 from starlette.status import WS_1008_POLICY_VIOLATION
 
+from pboot._internal.json_fast import fast_json_response
 from pboot._internal.utils import is_body_allowed_for_status_code
 from pboot.encoders import jsonable_encoder
 from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError
@@ -86,17 +87,19 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> Respon
             headers=headers,
         )
 
-    return JSONResponse(
+    # 404/405 这类默认错误响应是热路径上的常客（扫描器、拼错的静态资源），
+    # 没必要为固定的一条 detail 走 json.dumps + init_headers。
+    return fast_json_response(
         {"detail": exc.detail}, status_code=exc.status_code, headers=headers
     )
 
 
 async def request_validation_exception_handler(
     request: Request, exc: RequestValidationError
-) -> JSONResponse:
-    return JSONResponse(
+) -> Response:
+    return fast_json_response(
+        {"detail": jsonable_encoder(exc.errors())},
         status_code=422,
-        content={"detail": jsonable_encoder(exc.errors())},
     )
 
 
