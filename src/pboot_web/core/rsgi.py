@@ -55,6 +55,9 @@ _FAST_PROTO: dict[type, bool] = {}
 #: ``PBOOT_RSGI_ENTRY=0`` 关掉「跳过 ``Pboot.__call__``」的捷径（排查用）。
 _NO_ENTRY_SKIP = os.environ.get("PBOOT_RSGI_ENTRY") == "0"
 
+#: ``PBOOT_RSGI_NATIVE=0`` 关掉「静态 lean 路由直通」。
+_NO_NATIVE = os.environ.get("PBOOT_RSGI_NATIVE") == "0"
+
 
 def _decode_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[str, str]]:
     return [
@@ -371,6 +374,76 @@ def _http_entry(app: Any) -> Any:
     return stack
 
 
+def _native(app: Any) -> tuple[dict[Any, Any], Any]:
+    """静态路径的精简路由做成一张 ``(方法, 路径) -> 处理器`` 表。
+
+    命中就绕过三层中间件和路由器的匹配，直接调那个 lean 处理器；没命中（404、405、
+    带路径参数、重定向）一律回原路，行为一字不改。只有「没有用户中间件、没有遥测」
+    的应用才建表——那种情况下这三层中间件本来就只是在做异常兜底。
+
+    缓存跟着路由条数走：``add_api_route`` 之后自动重建，不必手动失效。
+    """
+    sig = len(app.router.routes)
+    cached = app.__dict__.get("_rsgi_native")
+    if cached is not None and cached[0] == sig:
+        return cached[1], cached[2]
+
+    table: dict[Any, Any] = {}
+    handlers: Any = None
+    try:
+        if not app.user_middleware and not app._telemetry_enabled_cached():
+            node: Any = _http_entry(app)
+            while node is not None and not hasattr(node, "_exception_handlers"):
+                node = getattr(node, "app", None)
+            if node is not None:
+                handlers = (node._exception_handlers, node._status_handlers)
+                blocked: set[Any] = set()
+                for route in app.router.routes:
+                    handler = getattr(route, "app", None)
+                    if getattr(handler, "_pboot_lean", None) is None:
+                        continue
+                    path = getattr(route, "path", None)
+                    if not path or "{" in path:
+                        continue
+                    for method in getattr(route, "methods", None) or ():
+                        key = (method, path)
+                        if key in blocked:
+                            continue
+                        if key in table:
+                            # 同一路径注册了两次：路由器按顺序取第一条，这里让位。
+                            table.pop(key)
+                            blocked.add(key)
+                            continue
+                        table[key] = (handler, route)
+    except Exception:  # pragma: no cover - 拿不到就整条别用
+        table, handlers = {}, None
+    if handlers is None:
+        table = {}
+    app.__dict__["_rsgi_native"] = (sig, table, handlers)
+    return table, handlers
+
+
+async def _handle_native(
+    app: Any, scope: Any, proto: Any, entry: Any, handlers: Any
+) -> None:
+    """直调 lean 处理器：不建中间件帧、不进路由器匹配。"""
+    handler, route = entry
+    asgi_scope = build_scope(scope, app.root_path)
+    asgi_scope["app"] = app
+    asgi_scope["starlette.exception_handlers"] = handlers
+    # 路由层本来会写这两个键，有些处理器会读，补上。
+    asgi_scope["route"] = route
+    asgi_scope["endpoint"] = route.endpoint
+    send = _Send(proto, asgi_scope["method"])
+    try:
+        await handler(asgi_scope, _Body(proto), send)
+    except Exception:
+        send.finalize()  # 还没发就补 500，和中间件那一层的行为一致
+        raise
+    finally:
+        send.finalize()
+
+
 async def _http(app: Any, scope: Any, proto: Any) -> None:
     asgi_scope = build_scope(scope, app.root_path)
     asgi_scope["app"] = app
@@ -441,8 +514,22 @@ async def handle(app: Any, scope: Any, proto: Any) -> None:
     """Entry point behind ``Pboot.__rsgi__``."""
     if scope.proto == "websocket":
         await _websocket(app, scope, proto)
-    else:
-        await _http(app, scope, proto)
+        return
+    if not _NO_NATIVE:
+        table, handlers = _native(app)
+        if table:
+            path = scope.path
+            root_path = app.root_path
+            if root_path and path.startswith(root_path):
+                path = path[len(root_path):] or "/"
+            method = scope.method
+            entry = table.get((method, path))
+            if entry is None and method == "HEAD":
+                entry = table.get(("GET", path))
+            if entry is not None:
+                await _handle_native(app, scope, proto, entry, handlers)
+                return
+    await _http(app, scope, proto)
 
 
 class _Lifespan:
