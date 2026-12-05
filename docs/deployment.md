@@ -41,7 +41,7 @@ app.root_path = "/api"
 挂载到另一个 ASGI 应用里：
 
 ```python
-from core import Pboot
+from pboot import Pboot
 
 main = Pboot(__name__)
 main.mount("/api", api_app)
@@ -109,7 +109,7 @@ app = Pboot(__name__, max_body_size=16 * 1024 * 1024)
 ```python
 import signal
 
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(__name__)
 
@@ -125,7 +125,7 @@ async def shutdown():
 Celery、RQ、arq 之类的独立队列：
 
 ```python
-from core import BackgroundTasks
+from pboot import BackgroundTasks
 
 
 @app.post("/send")

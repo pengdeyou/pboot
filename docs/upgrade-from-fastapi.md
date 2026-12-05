@@ -33,10 +33,10 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordBearer
 
 # 之后
-from core import Pboot, Depends, HTTPException, UploadFile
-from core.middleware.cors import CORSMiddleware
-from core.responses import JSONResponse
-from core.security import OAuth2PasswordBearer
+from pboot import Pboot, Depends, HTTPException, UploadFile
+from pboot.core.middleware.cors import CORSMiddleware
+from pboot.core.responses import JSONResponse
+from pboot.core.security import OAuth2PasswordBearer
 ```
 
 只有 `fastapi` → `pboot` 一个词的差别，模块内部的结构完全一致。
@@ -50,7 +50,7 @@ from fastapi import FastAPI
 app = FastAPI(title="订单服务", version="1.0.0")
 
 # 之后
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(title="订单服务", version="1.0.0")
 ```
@@ -65,7 +65,7 @@ app = Pboot(title="订单服务", version="1.0.0")
 OpenAPI 文档，一行都不用改。
 
 ```python
-from core import Pboot, Depends, HTTPException, Query
+from pboot import Pboot, Depends, HTTPException, Query
 from validator import BaseModel
 
 app = Pboot(title="订单服务")
@@ -100,17 +100,17 @@ async def read_order(order_id: int, token: str = Depends(get_token)) -> Order:
 | `app.dependency_overrides` | 同 | 测试里替换依赖 |
 | `@app.exception_handler` | 同 | |
 | `app.add_middleware`、`@app.middleware("http")` | 同 | |
-| `CORSMiddleware` / `GZipMiddleware` / `TrustedHostMiddleware` | `core.middleware.*` | 模块路径换了个包名 |
+| `CORSMiddleware` / `GZipMiddleware` / `TrustedHostMiddleware` | `pboot.core.middleware.*` | 模块路径换了个包名 |
 | `lifespan=`（asynccontextmanager） | 同 | 推荐写法 |
 | `@app.websocket` | 同 | |
 | `BackgroundTasks` | 同 | |
-| `HTTPException` / `RequestValidationError` | 同（`core.exceptions`） | |
+| `HTTPException` / `RequestValidationError` | 同（`pboot.core.exceptions`） | |
 | `app.openapi()`、`/docs`、`/redoc` | 同 | 文档地址不变 |
-| `StaticFiles` | `core.staticfiles` | |
-| `JSONResponse` / `ORJSONResponse` / `PlainTextResponse` / `FileResponse` | `core.responses` | |
-| `jsonable_encoder` | `core.encoders` | |
-| `OAuth2PasswordBearer` / `HTTPBearer` / `APIKeyHeader` | `core.security` | |
-| `status` | `core.status` | |
+| `StaticFiles` | `pboot.core.staticfiles` | |
+| `JSONResponse` / `ORJSONResponse` / `PlainTextResponse` / `FileResponse` | `pboot.core.responses` | |
+| `jsonable_encoder` | `pboot.core.encoders` | |
+| `OAuth2PasswordBearer` / `HTTPBearer` / `APIKeyHeader` | `pboot.core.security` | |
+| `status` | `pboot.core.status` | |
 | `from kernel.testclient import TestClient` | 可继续用 | 也可用 `app.test_client()` |
 
 > 依赖里把 `fastapi` 换成 `pboot` 即可，其它第三方依赖（JWT 库、SQLAlchemy、
@@ -152,7 +152,7 @@ FastAPI 没有 `redirect` 这个函数，用的是 `RedirectResponse`（默认 *
 Pboot 提供了 Flask 风格的 `redirect()`，默认 **302**：
 
 ```python
-from core import redirect
+from pboot import redirect
 
 @app.get("/old")
 async def old():
@@ -160,7 +160,7 @@ async def old():
 ```
 
 想保持 FastAPI 的行为就写 `redirect("/new", code=307)`，
-或者继续用 `from core.responses import RedirectResponse`（默认仍是 307）。
+或者继续用 `from pboot.core.responses import RedirectResponse`（默认仍是 307）。
 
 ### 4. JSON 输出的细节
 
@@ -204,7 +204,7 @@ app.mount("/static", StaticFiles(directory="assets"), name="static")
 ### 模板
 
 ```python
-from core import render_template
+from pboot import render_template
 
 @app.route("/hello/{name}")
 async def hello(name: str):
@@ -217,7 +217,7 @@ async def hello(name: str):
 ### 会话、上下文与消息闪存
 
 ```python
-from core import session, flash, redirect
+from pboot import session, flash, redirect
 
 @app.post("/login")
 async def login():
@@ -232,7 +232,7 @@ async def login():
 ### 蓝图
 
 ```python
-from core import Blueprint
+from pboot import Blueprint
 
 bp = Blueprint("shop", __name__, url_prefix="/shop")
 
@@ -266,7 +266,7 @@ def test_index():
 ### SSE 一等公民
 
 ```python
-from core import EventSourceResponse, ServerSentEvent
+from pboot import EventSourceResponse, ServerSentEvent
 
 
 @app.get("/events", response_class=EventSourceResponse)
@@ -319,7 +319,7 @@ $ pboot --app main run --host 0.0.0.0 --port 8000 --reload
 ```python
 from contextlib import asynccontextmanager
 
-from core import Pboot
+from pboot import Pboot
 
 
 @asynccontextmanager

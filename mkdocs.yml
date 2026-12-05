@@ -74,4 +74,4 @@ nav:
   - 从 Flask 迁移: migration-from-flask.md
   - 从 Flask 升级: upgrade-from-flask.md
   - 从 FastAPI 升级: upgrade-from-fastapi.md
-  - 升级到 5.0: upgrade-to-5.md
+  - 升级到 6.0: upgrade-to-6.md

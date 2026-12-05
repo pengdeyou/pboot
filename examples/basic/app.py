@@ -5,7 +5,7 @@
     pboot --app app run
 """
 
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(__name__)
 

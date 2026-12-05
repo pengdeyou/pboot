@@ -34,31 +34,31 @@ from pathlib import Path
 # 映射表
 # ---------------------------------------------------------------------------
 
-#: ``flask.<模块>`` → ``pboot.<模块>``
+#: ``flask.<模块>`` 一律指向公开入口 ``pboot``
 MODULE_MAP: dict[str, str] = {
-    "flask": "core",
-    "flask.app": "core.app",
-    "flask.apps": "core.app",
-    "flask.blueprints": "core.blueprints",
-    "flask.cli": "core.cli",
-    "flask.config": "core.config",
-    "flask.ctx": "core.ctx",
-    "flask.debughelpers": "core.debughelpers",
-    "flask.exceptions": "core.exceptions",
-    "flask.globals": "core.globals",
-    "flask.helpers": "core.helpers",
-    "flask.json": "core.json",
-    "flask.json.tag": "core.json.tag",
-    "flask.logging": "core.logging",
-    "flask.sansio": "core.sansio",
-    "flask.sessions": "core.sessions",
-    "flask.signals": "core.signals",
-    "flask.templating": "core.templating",
-    "flask.testing": "core.testing",
-    "flask.typing": "core.typing",
-    "flask.urls": "core.helpers",
-    "flask.views": "core.views",
-    "flask.wrappers": "core.wrappers",
+    "flask": "pboot",
+    "flask.app": "pboot",
+    "flask.apps": "pboot",
+    "flask.blueprints": "pboot",
+    "flask.cli": "pboot",
+    "flask.config": "pboot",
+    "flask.ctx": "pboot",
+    "flask.debughelpers": "pboot",
+    "flask.exceptions": "pboot",
+    "flask.globals": "pboot",
+    "flask.helpers": "pboot",
+    "flask.json": "pboot",
+    "flask.json.tag": "pboot",
+    "flask.logging": "pboot",
+    "flask.sansio": "pboot",
+    "flask.sessions": "pboot",
+    "flask.signals": "pboot",
+    "flask.templating": "pboot",
+    "flask.testing": "pboot",
+    "flask.typing": "pboot",
+    "flask.urls": "pboot",
+    "flask.views": "pboot",
+    "flask.wrappers": "pboot",
 }
 
 #: ``from flask import <名字>`` 的改名
@@ -305,7 +305,7 @@ class Migrator(ast.NodeVisitor):
 
             if alias.name == "flask":
                 # import flask → import pboot
-                self._replace(alias, "core", "import flask → import pboot")
+                self._replace(alias, "pboot", "import flask → import pboot")
                 self.module_aliases.add("flask")
                 continue
 
@@ -358,7 +358,7 @@ class Migrator(ast.NodeVisitor):
         # col_offset 指向 "from" 关键字，模块名在 "from " 之后。
         start = self.offsets.index(node.lineno, node.col_offset + len("from "))
         self.report.edits.append(
-            Edit(start, start + len(module), "core", "from flask → from pboot")
+            Edit(start, start + len(module), "pboot", "from flask → from pboot")
         )
 
         for alias in node.names:
@@ -402,7 +402,7 @@ class Migrator(ast.NodeVisitor):
             and node.value.id in self.module_aliases
             and node.attr in SAFE_ATTRIBUTES
         ):
-            self._replace(node.value, "core", f"flask.{node.attr} → pboot.{node.attr}")
+            self._replace(node.value, "pboot", f"flask.{node.attr} → pboot.{node.attr}")
 
         # request.<attr> → (await request.<attr>())
         if isinstance(node.value, ast.Name) and node.value.id in self.request_names:

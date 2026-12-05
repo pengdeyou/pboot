@@ -1,4 +1,4 @@
-from core.testing import PbootClient, PbootResponse
+from pboot.core.testing import PbootClient, PbootResponse
 
 
 def test_client_returns_response_wrapper(app, client):
@@ -53,7 +53,7 @@ def test_client_open_with_method(app, client):
 def test_client_headers(app, client):
     @app.route("/")
     async def index():
-        from core import request
+        from pboot import request
 
         return request.headers.get("X-Custom", "missing")
 
@@ -63,7 +63,7 @@ def test_client_headers(app, client):
 def test_client_query_params(app, client):
     @app.route("/")
     async def index():
-        from core import request
+        from pboot import request
 
         return request.args.get("q", "")
 
@@ -73,7 +73,7 @@ def test_client_query_params(app, client):
 def test_session_transaction(app, client):
     @app.route("/")
     async def index():
-        from core import session
+        from pboot import session
 
         return session.get("value", "missing")
 
@@ -86,7 +86,7 @@ def test_session_transaction(app, client):
 def test_client_cookies(app, client):
     @app.route("/")
     async def index():
-        from core import request
+        from pboot import request
 
         return request.cookies.get("token", "missing")
 

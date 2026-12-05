@@ -1,5 +1,34 @@
-Version 5.0.0
+Version 6.0.0
 -------------
+
+-   One namespace. ``core``, ``kernel``, ``validator`` and ``view`` were four
+    generic top-level names — three of them are already taken on PyPI — and any
+    of them could be shadowed by a local variable of the same name. They now
+    live under ``pboot``: ``pboot.core`` for the framework body,
+    ``pboot.kernel``, ``pboot.validator`` and ``pboot.view`` for the three
+    forks, each still shipped by its own distribution
+    (``pboot-kernel>=2.0.0``, ``pboot-validator>=2.0.0``,
+    ``pboot-view>=4.0.0``). The public import is unchanged from 4.x and is what
+    it was before 5.0: ``from pboot import Pboot``. 5.0's ``from core import``
+    was short lived and never shipped to anyone.
+
+    Only the three forks are affected as separate distributions: their wheels
+    ship ``pboot/<name>/**`` and deliberately not ``pboot/__init__.py``, which
+    belongs to the ``pboot`` distribution, so installing or removing one cannot
+    clobber the others. Inside this package every reference moved with the tree
+    (``pboot.core._internal``, ``tools/flask2pboot.py``'s mapping table now
+    emits ``from pboot import``), and the default ``import_name`` is ``pboot``
+    again, so template and static lookup resolves from the same place it did
+    before. ``pboot.__init__`` re-exports the public surface and forwards the
+    two lazy groups (``cli``, the template helpers) to ``pboot.core``; it also
+    extends ``__path__`` with ``pkgutil`` so a source checkout plus an installed
+    ``pboot.kernel`` work together during development. 394 tests pass, the
+    request body and parameter snapshots are byte identical, and both
+    ``python -m pboot --help`` and ``python -m pboot.core --help`` run.
+
+-   The ``pboot`` scope key, ``logging.getLogger("pboot")``, the OTel meter name,
+    the console script ``pboot`` and the ``pboot.tiangolo.com`` documentation
+    URLs are unchanged, as they were in 5.0.
 
 -   Import path. The package itself is now ``core``: ``from pboot import Pboot``
     becomes ``from core import Pboot``, matching the one word import names the

@@ -8,7 +8,7 @@
 在保留 Flask 风格易用 API 的同时，获得异步运行时、类型驱动校验与自动 OpenAPI 文档。
 
 ```python
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(__name__)
 
@@ -51,8 +51,8 @@ $ pip install -U "pboot[standard]"
 FastAPI 风格（类型驱动 + 自动文档）：
 
 ```python
-from core import Pboot
-from core.params import Query
+from pboot import Pboot
+from pboot.core.params import Query
 
 app = Pboot(__name__)
 
@@ -73,7 +73,7 @@ async def show_user(user_id: int):
 ### 蓝图
 
 ```python
-from core import Blueprint
+from pboot import Blueprint
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -91,7 +91,7 @@ async def hello(name):
 ### 模板
 
 ```python
-from core import render_template
+from pboot import render_template
 
 
 @app.get("/hello/{name}")
@@ -117,7 +117,7 @@ $ pboot shell
 ## 测试
 
 ```python
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(__name__)
 

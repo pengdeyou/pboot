@@ -58,7 +58,7 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024 * 1024
 可以直接把用户输入传进去：
 
 ```python
-from core import send_from_directory
+from pboot import send_from_directory
 
 @app.route("/download/<name>")
 async def download(name):

@@ -159,7 +159,7 @@ def main() -> int:
         print("  pip install flask")
         return 0
 
-    import core
+    import pboot
 
     differences: list[str] = []
 

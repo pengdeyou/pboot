@@ -1,7 +1,7 @@
 # Pboot 文档
 
 Pboot 是一个 ASGI Web 框架，保留 FastAPI 与 Flask 两套易用 API。它的 ASGI 层、
-校验和模板引擎是自研 fork（`kernel`、`validator`、`view`），不再依赖上游的
+校验和模板引擎是自研 fork（`pboot.kernel`、`pboot.validator`、`pboot.view`），不再依赖上游的
 Starlette、Pydantic 和 Jinja2。
 
 ## 目录
@@ -21,7 +21,7 @@ Starlette、Pydantic 和 Jinja2。
 | [从 Flask 迁移](migration-from-flask.md) | 迁移指南与差异清单 |
 | [从 Flask 升级](upgrade-from-flask.md) | Flask 项目的升级说明 |
 | [从 FastAPI 升级](upgrade-from-fastapi.md) | FastAPI 项目的升级说明 |
-| [升级到 5.0](upgrade-to-5.md) | 包名改为 `core` / `kernel` / `validator` / `view` 的迁移说明 |
+| [升级到 6.0](upgrade-to-6.md) | 包名改为 `core` / `kernel` / `validator` / `view` 的迁移说明 |
 
 ## 本地阅读
 
@@ -57,7 +57,7 @@ $ uv run --group docs mkdocs serve
 ## 一分钟速览
 
 ```python
-from core import Pboot
+from pboot import Pboot
 
 app = Pboot(__name__, flask_context=True)  # 用到下面的 Flask 风格路由才需要
 

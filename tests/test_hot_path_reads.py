@@ -6,9 +6,9 @@
    OTel 上下文查询。
 """
 
-from core import Pboot, request
-from core.telemetry._asgi import _RequestTelemetry
-from core.testclient import TestClient
+from pboot import Pboot, request
+from pboot.core.telemetry._asgi import _RequestTelemetry
+from pboot.core.testclient import TestClient
 
 
 def test_hooks_registered_after_routes_still_apply():
@@ -49,7 +49,7 @@ def test_without_hooks_request_is_untouched():
 
 
 def test_after_this_request_still_runs_without_hooks():
-    from core import after_this_request
+    from pboot import after_this_request
 
     app = Pboot(flask_context=True)
 
@@ -83,10 +83,10 @@ def test_flask_route_automatic_options():
 
 
 def test_scope_telemetry_helper():
-    from core.routing import _scope_telemetry_data
+    from pboot.core.routing import _scope_telemetry_data
 
     telemetry = _RequestTelemetry(span=None, span_method="GET")
-    assert _scope_telemetry_data({"core.telemetry": telemetry}) is telemetry.data
+    assert _scope_telemetry_data({"pboot.core.telemetry": telemetry}) is telemetry.data
     assert _scope_telemetry_data({}) is None
 
 
@@ -103,7 +103,7 @@ def test_handler_picks_up_telemetry_from_scope():
                 await self.app(scope, receive, send)
                 return
             telemetry = _RequestTelemetry(span=None, span_method=scope["method"])
-            scope["core.telemetry"] = telemetry
+            scope["pboot.core.telemetry"] = telemetry
             self.created = telemetry
             await self.app(scope, receive, send)
 

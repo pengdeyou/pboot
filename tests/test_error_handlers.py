@@ -43,7 +43,7 @@ def test_register_error_handler(app, client):
 
 
 def test_abort_in_view_raises_404(app, client):
-    from core import abort
+    from pboot import abort
 
     @app.route("/abort")
     async def do_abort():
@@ -58,7 +58,7 @@ def test_abort_in_view_raises_404(app, client):
 
 def test_abort_in_fastapi_style_view_returns_json(app, client):
     """FastAPI 风格的路由仍然返回 JSON 错误。"""
-    from core import HTTPException
+    from pboot import HTTPException
 
     @app.get("/abort")
     async def do_abort():
@@ -70,7 +70,7 @@ def test_abort_in_fastapi_style_view_returns_json(app, client):
 
 
 def test_http_exception_detail(app, client):
-    from core import abort
+    from pboot import abort
 
     @app.route("/abort")
     async def do_abort():

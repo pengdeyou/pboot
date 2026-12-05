@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from core import APIRouter, Pboot, Response
+from pboot import APIRouter, Pboot, Response
 
 
 def _text(value):

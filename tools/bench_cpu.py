@@ -7,7 +7,7 @@ import sys
 import time
 
 from tools.bench_hot_path import make_scope
-from core import Pboot
+from pboot import Pboot
 
 
 async def plain() -> dict:

@@ -8,8 +8,8 @@
 import asyncio
 import json
 
-from core import Pboot
-from kernel.responses import JSONResponse
+from pboot import Pboot
+from pboot.kernel.responses import JSONResponse
 
 
 def make_scope(path: str, method: str = "GET") -> dict:

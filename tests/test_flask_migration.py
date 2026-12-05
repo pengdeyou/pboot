@@ -141,7 +141,7 @@ def test_migration_rewrites_the_source(f2p, tmp_dir):
     migrated, report = f2p.migrate_source(source, FIXTURE / "main.py")
 
     assert "from flask import" not in migrated
-    assert "from core import" in migrated
+    assert "from pboot import" in migrated
     assert "request.get_json()" not in migrated
     assert "await request.json()" in migrated
     assert "request.form[" not in migrated

@@ -1,4 +1,4 @@
-from core import MethodView, View
+from pboot import MethodView, View
 
 
 def test_view(app, client):
@@ -69,7 +69,7 @@ def test_method_view_unimplemented(app, client):
 def test_view_uses_session(app, client):
     class SessionView(View):
         def dispatch_request(self):
-            from core import session
+            from pboot import session
 
             session["count"] = session.get("count", 0) + 1
             return str(session["count"])
