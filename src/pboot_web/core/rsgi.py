@@ -203,11 +203,13 @@ def _scope_fast(root_path: str, scope: Any) -> dict[str, Any]:
     cls = type(scope)
     builder = _SCOPE_BUILDERS.get(cls)
     if builder is None:
-        builder = None if _SCOPE_PY_ONLY else getattr(scope, "asgi_scope", None)
+        # 必须取「类上的函数」再传 scope，不能缓存绑定方法：绑定方法会把第一个
+        # 请求的 scope 一起记下来，之后每个请求都拿到第一份数据（症状是响应串台）。
+        builder = None if _SCOPE_PY_ONLY else getattr(cls, "asgi_scope", None)
         _SCOPE_BUILDERS[cls] = builder
     if builder is None:
         return build_scope(scope, root_path)
-    return builder(root_path, _ASGI_INFO, _HTTP_EXTENSIONS)
+    return builder(scope, root_path, _ASGI_INFO, _HTTP_EXTENSIONS)
 
 
 class _Body:
@@ -476,7 +478,7 @@ async def _handle_native(
 ) -> None:
     """直调 lean 处理器：不建中间件帧、不进路由器匹配。"""
     handler, route = entry
-    asgi_scope = build_scope(scope, app.root_path)
+    asgi_scope = _scope_fast(app.root_path, scope)
     asgi_scope["app"] = app
     asgi_scope["starlette.exception_handlers"] = handlers
     # 路由层本来会写这两个键，有些处理器会读，补上。

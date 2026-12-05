@@ -351,6 +351,33 @@ def test_build_scope_websocket():
     assert scope["extensions"] == {}
 
 
+def test_scope_fast_keeps_scopes_apart():
+    """缓存的是类上的函数，不是绑定方法。
+
+    曾经把 ``scope.asgi_scope`` 这个**绑定方法**缓存起来，等于把第一个请求的
+    scope 一起记住了：之后每个走这条路的请求都拿到第一份数据，症状是查询串丢
+    失、405 变成 200、甚至把上一个请求的响应原样返回。
+    """
+    rsgi._SCOPE_BUILDERS.clear()
+
+    class ScopedScope(FakeScope):
+        def asgi_scope(self, root_path, asgi, extensions):
+            return {
+                "type": "http",
+                "path": self.path,
+                "query_string": self.query_string.encode("ascii"),
+            }
+
+    first = rsgi._scope_fast("", ScopedScope(path="/a", query_string="x=1"))
+    second = rsgi._scope_fast("", ScopedScope(path="/b"))
+
+    assert first["path"] == "/a"
+    assert first["query_string"] == b"x=1"
+    assert second["path"] == "/b"
+    assert second["query_string"] == b""
+    rsgi._SCOPE_BUILDERS.clear()
+
+
 def test_lifespan_startup_and_shutdown():
     events = []
 
