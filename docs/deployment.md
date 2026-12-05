@@ -33,6 +33,11 @@ RSGI 协议本身的限制：
 反过来，需要 ASGI 的场景（挂到别的 ASGI 容器、依赖某些 ASGI 中间件）继续用
 uvicorn 或 `granian --interface asgi`。
 
+两点部署注意：Granian 按 import string 加载目标（`module:attr`），多 worker 与
+`--reload` 下不能用「函数返回 app」的工厂写法；另外它在父进程和每个 worker 里
+各导入一次目标模块，import 期的副作用会重复执行，连数据库、预热缓存这类工作
+应该放进 lifespan，那里每个 worker 只跑一次。
+
 ## uvicorn
 
 ```console
