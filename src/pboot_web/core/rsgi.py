@@ -56,6 +56,11 @@ _WS_STRING = 2
 _LATIN_1 = "latin-1"
 
 
+#: ``"host:port"`` -> ``(host, port)``. The listening address repeats on every
+#: request and keep-alive keeps the peer stable, so the cache hits almost always.
+_ADDR_CACHE: dict[str, tuple[str, int]] = {}
+
+
 def _split_address(value: str | None) -> tuple[str, int] | None:
     """``"127.0.0.1:8000"`` -> ``("127.0.0.1", 8000)``, the ASGI shape.
 
@@ -64,15 +69,24 @@ def _split_address(value: str | None) -> tuple[str, int] | None:
     """
     if not value:
         return None
+    cached = _ADDR_CACHE.get(value)
+    if cached is not None:
+        return cached
     host, separator, port = value.rpartition(":")
+    parsed: tuple[str, int]
     if not separator:
-        return (value, 0)
-    if host.startswith("[") and host.endswith("]"):
-        host = host[1:-1]
-    try:
-        return (host, int(port))
-    except ValueError:  # pragma: no cover - 服务器不会给这种值
-        return (value, 0)
+        parsed = (value, 0)
+    else:
+        if host.startswith("[") and host.endswith("]"):
+            host = host[1:-1]
+        try:
+            parsed = (host, int(port))
+        except ValueError:  # pragma: no cover - 服务器不会给这种值
+            parsed = (value, 0)
+    if len(_ADDR_CACHE) > 512:  # 端口扫描之类的异常流量，别让缓存无限长
+        _ADDR_CACHE.clear()
+    _ADDR_CACHE[value] = parsed
+    return parsed
 
 
 def _subprotocols(headers: list[tuple[bytes, bytes]]) -> list[str]:
@@ -86,6 +100,24 @@ def _subprotocols(headers: list[tuple[bytes, bytes]]) -> list[str]:
     return []
 
 
+#: What the server object on the other side can do, keyed by scope class. pboot's
+#: own server exposes byte-level accessors that skip the str<->bytes round trip;
+#: upstream Granian only has the string ones, so both paths stay supported.
+_CAPS: dict[type, tuple[bool, bool, bool]] = {}
+
+
+def _caps_for(scope: Any) -> tuple[bool, bool, bool]:
+    cls = scope.__class__
+    caps = _CAPS.get(cls)
+    if caps is None:
+        caps = _CAPS[cls] = (
+            getattr(scope.headers, "items_bytes", None) is not None,
+            hasattr(scope, "path_bytes"),
+            hasattr(scope, "query_bytes"),
+        )
+    return caps
+
+
 def build_scope(
     scope: Any, root_path: str = "", *, websocket: bool = False
 ) -> dict[str, Any]:
@@ -95,10 +127,15 @@ def build_scope(
     pairs ``Headers`` and ``URL`` already work with, and the peer addresses
     become ``(host, port)`` tuples.
     """
-    headers = [
-        (key.encode(_LATIN_1), value.encode(_LATIN_1))
-        for key, value in scope.headers.items()
-    ]
+    bytes_headers, has_path_bytes, has_query_bytes = _caps_for(scope)
+    if bytes_headers:
+        # 服务器已经把 header 存成 bytes，直接拿，省掉逐项 encode。
+        headers = scope.headers.items_bytes()
+    else:
+        headers = [
+            (key.encode(_LATIN_1), value.encode(_LATIN_1))
+            for key, value in scope.headers.items()
+        ]
     path = scope.path
     asgi_scope: dict[str, Any] = {
         "type": "websocket" if websocket else "http",
@@ -110,8 +147,12 @@ def build_scope(
         "method": scope.method,
         "root_path": root_path,
         "path": path,
-        "raw_path": path.encode("utf-8"),
-        "query_string": scope.query_string.encode("ascii"),
+        "raw_path": scope.path_bytes if has_path_bytes else path.encode("utf-8"),
+        "query_string": (
+            scope.query_bytes
+            if has_query_bytes
+            else scope.query_string.encode("ascii")
+        ),
         "headers": headers,
         "state": {},
     }
@@ -163,13 +204,26 @@ class _Send:
     ``http.response.pathsend``.
     """
 
-    __slots__ = ("_proto", "_method", "_status", "_headers", "_stream", "_done")
+    __slots__ = (
+        "_proto",
+        "_method",
+        "_status",
+        "_headers",
+        "_headers_bytes",
+        "_fast",
+        "_stream",
+        "_done",
+    )
 
     def __init__(self, proto: Any, method: str) -> None:
         self._proto = proto
         self._method = method
         self._status = 200
-        self._headers: list[tuple[str, str]] = []
+        self._headers: list[tuple[str, str]] | None = None
+        self._headers_bytes: list[tuple[bytes, bytes]] = []
+        # pboot's server answers headers as bytes directly; upstream Granian only
+        # takes strings. Probing once per request is cheaper than decoding twice.
+        self._fast = getattr(proto, "response_bytes_b", None) is not None
         self._stream: Any = None
         self._done = False
 
@@ -189,10 +243,10 @@ class _Send:
         kind = message["type"]
         if kind == "http.response.start":
             self._status = message["status"]
-            self._headers = [
-                (key.decode(_LATIN_1), value.decode(_LATIN_1))
-                for key, value in message["headers"]
-            ]
+            # Keep the framework's bytes pairs and decode only if a slower RSGI
+            # path (stream / file) needs strings.
+            self._headers_bytes = message["headers"]
+            self._headers = None
             return
         if kind == "http.response.body":
             body = message.get("body") or b""
@@ -204,7 +258,9 @@ class _Send:
                     self._done = True
                 return
             if more_body:
-                self._stream = self._proto.response_stream(self._status, self._headers)
+                self._stream = self._proto.response_stream(
+                    self._status, self._str_headers()
+                )
                 if body:
                     await _stream_write(self._stream, body)
                 return
@@ -212,22 +268,40 @@ class _Send:
             return
         if kind == "http.response.pathsend":
             self._done = True
-            self._proto.response_file(self._status, self._headers, str(message["path"]))
+            self._proto.response_file(
+                self._status, self._str_headers(), str(message["path"])
+            )
             return
         # http.response.push / http.response.early_hint: no RSGI equivalent.
         # websocket.* messages never reach this sender.
 
+    def _str_headers(self) -> list[tuple[str, str]]:
+        headers = self._headers
+        if headers is None:
+            headers = self._headers = [
+                (key.decode(_LATIN_1), value.decode(_LATIN_1))
+                for key, value in self._headers_bytes
+            ]
+        return headers
+
     def _finish(self, body: bytes | memoryview) -> None:
         self._done = True
         proto = self._proto
-        if not body or self._method == "HEAD":
+        empty = not body or self._method == "HEAD"
+        if empty:
             # Granian drops the body of a HEAD response anyway; not passing it
             # keeps the copy out of the hot path.
-            proto.response_empty(self._status, self._headers)
-        elif type(body) is bytes:
-            proto.response_bytes(self._status, self._headers, body)
+            if self._fast:
+                proto.response_empty_b(self._status, self._headers_bytes)
+            else:
+                proto.response_empty(self._status, self._str_headers())
+            return
+        if type(body) is not bytes:
+            body = bytes(body)
+        if self._fast:
+            proto.response_bytes_b(self._status, self._headers_bytes, body)
         else:
-            proto.response_bytes(self._status, self._headers, bytes(body))
+            proto.response_bytes(self._status, self._str_headers(), body)
 
 
 async def _http(app: Any, scope: Any, proto: Any) -> None:
@@ -443,23 +517,6 @@ def serve(
         )
     if target is None:
         loader = lambda _target: app  # noqa: E731 - Granian 的签名就是一个参数
-
-    server = Granian(
-        target=target or "app:app",
-        address=host,
-        port=port,
-        interface=Interfaces.RSGI if interface == "rsgi" else Interfaces.ASGI,
-        workers=workers,
-        runtime_threads=runtime_threads,
-        url_path_prefix=root_path or None,
-        reload=reload,
-        factory=factory,
-        log_access=access_log,
-    )
-    try:
-        server.serve(target_loader=loader)
-    except KeyboardInterrupt:  # pragma: no cover - 交互式退出
-        print("Stopping...", file=sys.stderr)
 
     server = Granian(
         target=target or "app:app",
