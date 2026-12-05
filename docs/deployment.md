@@ -20,6 +20,22 @@ RSGI 下请求和响应都是原生调用：请求体读一次，普通响应一
 流式响应走 `response_stream`，`FileResponse` 走 `response_file`（交给服务器
 零拷贝发文件）。中间没有 ASGI 的 `receive()`/`send()` 消息往返。
 
+## 同步处理器的执行位置
+
+`def` 写法的处理器默认进线程池，处理器里调用阻塞 API（数据库驱动、`requests`、
+文件 IO）不会卡住事件循环。代价是每个请求一次跨线程交接，实测约 30µs：同一个两行
+处理器，`def` 是 17k rps，`async def` 是 45k。
+
+内部不阻塞的处理器可以打开内联执行，省掉这次交接：
+
+```python
+app = Pboot(sync_inline=True)   # 或者 PBOOT_SYNC_INLINE=1
+```
+
+打开后 `def` 处理器直接跑在事件循环里，实测 17k → 36k rps，与 `async def` 持平。
+**但处理器一旦阻塞，整个 worker 的并发都会停在那里**——拿不准就写 `async def`，
+或者保持默认。
+
 RSGI 协议本身的限制：
 
 | 能力 | RSGI | 说明 |
