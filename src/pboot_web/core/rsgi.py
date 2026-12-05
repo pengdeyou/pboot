@@ -58,6 +58,20 @@ _FAST_JSON: dict[type, bool] = {}
 #: ``PBOOT_RSGI_JSON=0`` 关掉「JSON 响应一次 FFI 直出」。
 _NO_JSON = os.environ.get("PBOOT_RSGI_JSON") == "0"
 
+#: ``type(proto)`` -> 服务端是否支持 ``response_json``（连 header 都不用传）。
+_FAST_JSONP: dict[type, bool] = {}
+
+#: ``PBOOT_RSGI_JSONP=0`` 关掉「JSON 连 header 都不建」的终态捷径（对比用）。
+_NO_JSONP = os.environ.get("PBOOT_RSGI_JSONP") == "0"
+
+
+def _json_headers(body: bytes) -> list[tuple[bytes, bytes]]:
+    """-- 兜底路径要的那两个固定头；终态捷径走不到这里。"""
+    return [
+        (b"content-length", b"%d" % len(body)),
+        (b"content-type", b"application/json"),
+    ]
+
 #: ``PBOOT_RSGI_ENTRY=0`` 关掉「跳过 ``Pboot.__call__``」的捷径（排查用）。
 _NO_ENTRY_SKIP = os.environ.get("PBOOT_RSGI_ENTRY") == "0"
 
@@ -260,6 +274,7 @@ class _Send:
         "_headers_bytes",
         "_fast",
         "_json",
+        "_jsonp",
         "_stream",
         "_done",
     )
@@ -287,6 +302,15 @@ class _Send:
         else:
             json_fast = False
         self._json = json_fast
+        if fast and not _NO_JSONP:
+            json_plain = _FAST_JSONP.get(cls)
+            if json_plain is None:
+                json_plain = _FAST_JSONP[cls] = (
+                    getattr(proto, "response_json", None) is not None
+                )
+        else:
+            json_plain = False
+        self._jsonp = json_plain
         self._stream: Any = None
         self._done = False
 
@@ -302,38 +326,39 @@ class _Send:
         with contextlib.suppress(Exception):
             self._proto.response_empty(500, [("content-length", "0")])
 
-    def fast_json(
-        self, status: int, headers: list[tuple[bytes, bytes]], body: bytes
-    ) -> None:
-        """写出一条已经定下来的 JSON 响应：一次 FFI 调用，两条 ASGI 消息都不造。
+    def fast_json(self, status: int, body: bytes) -> None:
+        """写出一条已经定下来的 JSON 响应，Python 侧不再建任何 header 对象。
 
-        只有 ``lean_app`` 在确认响应是精简 JSON、没有 background、没有流式时才走
-        这里；其余情况仍旧走 ``__call__`` 的通用路径。
+        终态是 ``proto.response_json``：content-type 固定、content-length 由
+        Rust 按 body 长度补，一次 FFI 调用、零个 Python 元组。服务端没有这个
+        方法时退回 ``response_json_b`` / ``response_bytes``。
         """
         self._status = status
-        self._headers_bytes = headers
         self._headers = None
         self._done = True
         proto = self._proto
-        if self._fast:
-            if self._method == "HEAD":
-                proto.response_empty_b(status, headers)
-            elif (
-                self._json
-                and len(headers) == 2
-                and headers[0][0] == b"content-length"
-                and headers[1][0] == b"content-type"
-            ):
-                # 最常见的 JSON 形态：长度由 Rust 按 body 算，省掉 list 转换和逐头解析。
-                proto.response_json_b(status, headers[1][1], body)
-            else:
-                proto.response_bytes_b(status, headers, body)
-        else:
-            decoded = _decode_headers(headers)
+        if not self._fast:
+            self._headers_bytes = _json_headers(body)
+            decoded = _decode_headers(self._headers_bytes)
             if self._method == "HEAD":
                 proto.response_empty(status, decoded)
             else:
                 proto.response_bytes(status, decoded, body)
+            return
+        if self._jsonp and self._method != "HEAD":
+            proto.response_json(status, body)
+            return
+        headers = self._headers_bytes = _json_headers(body)
+        if self._method == "HEAD":
+            proto.response_empty_b(status, headers)
+        elif (
+            self._json
+            and headers[0][0] == b"content-length"
+            and headers[1][0] == b"content-type"
+        ):
+            proto.response_json_b(status, headers[1][1], body)
+        else:
+            proto.response_bytes_b(status, headers, body)
 
     async def __call__(self, message: dict[str, Any]) -> None:
         kind = message["type"]

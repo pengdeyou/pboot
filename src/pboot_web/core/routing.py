@@ -196,9 +196,7 @@ def request_response(
                 # 分发。ASGI 服务器（以及带 streaming 的响应）走下面的通用路径。
                 fast_json = getattr(send, "fast_json", None)
                 if fast_json is not None:
-                    fast_json(
-                        response.status_code, response.raw_headers, response.body
-                    )
+                    fast_json(response.status_code, response.body)
                     return
                 await send(
                     {

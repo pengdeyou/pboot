@@ -465,3 +465,65 @@ async def test_websocket_echo(rsgi_app):
     assert proto.accepted is True
     assert proto.sent == [b"HELLO"]
     assert proto.closed == 1000
+
+
+class FakeFastProto(FakeProto):
+    """``FakeProto`` with the bytes-only response API the runtime really has."""
+
+    def response_bytes_b(self, status, headers, body):
+        self.calls.append("bytes_b")
+        self.status, self.headers, self.response_body = status, headers, body
+
+    def response_json_b(self, status, content_type, body):
+        self.calls.append("json_b")
+        self.status, self.response_body = status, body
+        self.headers = [(b"content-type", content_type)]
+
+    def response_empty_b(self, status, headers):
+        self.calls.append("empty")
+        self.status, self.headers = status, headers
+
+    def response_json(self, status, body):
+        # 终态：Python 只给 body，content-type/length 都由 Rust 补。
+        self.calls.append("json")
+        self.status, self.response_body = status, body
+
+
+def test_fast_json_sends_body_only():
+    proto = FakeFastProto()
+    send = rsgi._Send(proto, "GET")
+    send.fast_json(200, b'{"a":1}')
+    assert proto.calls == ["json"]
+    assert proto.status == 200
+    assert proto.response_body == b'{"a":1}'
+    assert send.done is True
+
+
+def test_fast_json_head_falls_back_to_empty_b():
+    proto = FakeFastProto()
+    send = rsgi._Send(proto, "HEAD")
+    send.fast_json(200, b'{"a":1}')
+    assert proto.calls == ["empty"]
+    assert send.done is True
+
+
+def test_fast_json_without_final_shortcut_uses_json_b():
+    class NoPlain(FakeFastProto):
+        response_json = None
+
+    proto = NoPlain()
+    send = rsgi._Send(proto, "GET")
+    send.fast_json(200, b'{"a":1}')
+    assert proto.calls == ["json_b"]
+    assert proto.headers == [(b"content-type", b"application/json")]
+
+
+def test_fast_json_on_legacy_proto_decodes_headers():
+    proto = FakeProto()
+    send = rsgi._Send(proto, "GET")
+    send.fast_json(201, b'{"a":1}')
+    assert proto.calls == ["bytes"]
+    assert dict(proto.headers) == {
+        "content-length": "7",
+        "content-type": "application/json",
+    }

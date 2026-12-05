@@ -76,10 +76,29 @@ class _FastJSONResponse(Response):
         self.status_code = 200 if status_code is None else status_code
         self.background = background
         self.body = body
-        self.raw_headers = [
-            (b"content-length", b"%d" % len(body)),
-            (b"content-type", b"application/json"),
-        ]
+        # content-length 记的是「序列化出来的长度」，不是「最终写出的 body」：
+        # 204/304 会把 body 清空，但 content-length 仍按原长度写（与 FastAPI 一致）。
+        self._body_len = len(body)
+
+    @property
+    def raw_headers(self) -> list[tuple[bytes, bytes]]:
+        """按需建两个固定头。
+
+        RSGI 的 ``fast_json`` 终态把 body 直接交给服务端、content-length 由
+        Rust 补，这条路上这两个元组一次都不用建；只有走通用 ASGI 路径（或非
+        pboot 服务器）时才真的需要它们。
+        """
+        headers = self.__dict__.get("_raw_headers")
+        if headers is None:
+            headers = self.__dict__["_raw_headers"] = [
+                (b"content-length", b"%d" % self._body_len),
+                (b"content-type", b"application/json"),
+            ]
+        return headers
+
+    @raw_headers.setter
+    def raw_headers(self, value: list[tuple[bytes, bytes]]) -> None:
+        self.__dict__["_raw_headers"] = value
 
 
 def fast_json_response(
