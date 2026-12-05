@@ -257,6 +257,28 @@ Unreleased
     plus the 29 parameter shapes still match the recorded baseline byte for
     byte.
 
+-   Performance, sixteenth pass, on the parameterised routes. A route whose
+    parameters are all path/query/header/cookie, with no body and no response
+    model, now gets the same registration-time straight-line handler the
+    parameterless routes already had, so it no longer enters the generic handler
+    and its two request scoped ``AsyncExitStack`` objects (about 5 µs in a same
+    process A/B). Everything the solver decided per request but that only
+    depends on the signature moved to registration time: whether the annotation
+    is a sequence, whether it is ``Json``, whether the parameter is required,
+    ``validate_default``, and the default value itself — the default used to be
+    reached through ``ModelField.default`` and ``FieldInfo.get_default`` on every
+    call, and an immutable scalar default was deep-copied before use. An empty
+    query string no longer builds a ``QueryParams`` (3.9 µs to parse nothing) but
+    uses a shared empty instance, and ``field_annotation_is_sequence()``, a
+    recursive ``get_origin`` walk whose answer the request cannot change, is
+    memoised per annotation. The machine was at load 15–28 while this landed,
+    which doubles even measured CPU time, so this pass is quoted by the work
+    removed rather than by a wall clock figure: ``tests/`` is 391 green, the 24
+    body shapes and the 29 parameter shapes still match the baseline byte for
+    byte, and so does a 22 case differential of parameter edge cases (list
+    parameters, empty values, aliases, ``Optional``, ``bool`` and ``float``
+    defaults) against the previous implementation.
+
 Version 4.3.2
 -------------
 

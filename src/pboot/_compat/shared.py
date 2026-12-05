@@ -54,7 +54,26 @@ def _annotation_is_sequence(annotation: object) -> bool:
     return lenient_issubclass(annotation, sequence_types)
 
 
+#: ``field_annotation_is_sequence()`` 的结论只跟注解决定，但它是纯 Python 的
+#: ``get_origin`` 递归，实测一次约 2.5 µs，而带 query 参数的路由每请求要问两次。
+_FIELD_ANNOTATION_IS_SEQUENCE_CACHE: dict[object, bool] = {}
+
+
 def field_annotation_is_sequence(annotation: object) -> bool:
+    cache = _FIELD_ANNOTATION_IS_SEQUENCE_CACHE
+    try:
+        return cache[annotation]
+    except KeyError:
+        pass
+    except TypeError:  # 不可哈希的注解（极少），不缓存
+        return _field_annotation_is_sequence(annotation)
+    result = _field_annotation_is_sequence(annotation)
+    if len(cache) < 4096:
+        cache[annotation] = result
+    return result
+
+
+def _field_annotation_is_sequence(annotation: object) -> bool:
     origin = get_origin(annotation)
 
     if origin is Annotated:

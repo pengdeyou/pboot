@@ -985,6 +985,58 @@ def get_request_handler(
             lean_app_plain._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
             return lean_app_plain
 
+        if solve_params and not read_body and is_coroutine and serialize is None:
+            # 只有 path/query/header/cookie 参数，没有 body 也没有响应模型：
+            # 和上面那条一样，每请求要判断的东西在注册期就全是常量了。
+
+            async def lean_app_params(request: Request) -> Response:
+                telemetry_data = _scope_telemetry_data(request.scope)
+                if telemetry_data is None:
+                    values, errors = solve_param_fields(request, *param_specs)  # ty: ignore[not-iterable]
+                else:
+                    telemetry_data.request = request
+                    with _operation(name="dependencies", function=endpoint):
+                        values, errors = solve_param_fields(request, *param_specs)  # ty: ignore[not-iterable]
+                if errors:
+                    validation_error = RequestValidationError(
+                        errors,
+                        body=None,
+                        endpoint_ctx=_endpoint_context_with_path(
+                            request, endpoint_ctx, endpoint_path
+                        ),
+                    )
+                    _validation_failed(validation_error)
+                    if telemetry_data is not None:
+                        telemetry_data.values = values
+                        telemetry_data.errors = errors
+                    raise validation_error
+                if telemetry_data is None:
+                    raw_response = await endpoint(**values)  # ty: ignore[not-callable]
+                else:
+                    telemetry_data.values = values
+                    telemetry_data.errors = errors
+                    with _operation(name="endpoint", function=endpoint):
+                        raw_response = await endpoint(**values)  # ty: ignore[not-callable]
+                if isinstance(raw_response, Response):
+                    return raw_response
+                content = _encode_json_fast(raw_response)
+                if content is None:
+                    content = _encode_json_fast(jsonable_encoder(raw_response))
+                    if content is None:
+                        return actual_response_class(
+                            jsonable_encoder(raw_response), **static_response_kwargs
+                        )
+                response: Response = _FastJSONResponse(
+                    content, static_status_code, static_background
+                )
+                if not body_allowed:
+                    response.body = b""
+                return response
+
+            lean_app_params._pboot_lean = "params"  # ty: ignore[unresolved-attribute]
+            lean_app_params._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
+            return lean_app_params
+
         # 这三条精简路径都不碰 solve_dependencies / _solve_generator，全库只有
         # 它们会读 pboot_inner_astack / pboot_function_astack，所以两个
         # AsyncExitStack 可以一起省掉。
