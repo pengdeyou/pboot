@@ -1,7 +1,7 @@
 import pytest
-from pboot_view import TemplateNotFound
+from view import TemplateNotFound
 
-from pboot import render_template, render_template_string
+from core import render_template, render_template_string
 
 
 def test_render_template(templated_app, client):
@@ -77,7 +77,7 @@ def test_template_has_request_and_g(templated_app, client):
 
     @templated_app.before_request
     async def before():
-        from pboot import g
+        from core import g
 
         g.value = "gvalue"
 
@@ -85,7 +85,7 @@ def test_template_has_request_and_g(templated_app, client):
 
 
 def test_missing_template(templated_app, client):
-    from pboot_view import TemplateNotFound
+    from view import TemplateNotFound
 
     @templated_app.route("/")
     async def index():
@@ -97,7 +97,7 @@ def test_missing_template(templated_app, client):
 
 
 def test_stream_template(templated_app, client):
-    from pboot import stream_template
+    from core import stream_template
 
     @templated_app.route("/")
     async def index():

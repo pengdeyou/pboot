@@ -6,7 +6,7 @@ Pboot 的源码只有两类东西：**公开面** 和 **内部实现**。分界�
 src/pboot/
 ├── __init__.py          # 唯一的公开名字出口
 ├── app.py               # Pboot 应用对象（Flask 的 flask.app 对位）
-├── cli.py               # 命令行（pboot.cli）
+├── cli.py               # 命令行（core.cli）
 ├── exceptions.py routing.py params.py param_functions.py
 ├── requests.py responses.py datastructures.py websockets.py sse.py
 ├── staticfiles.py testclient.py testing.py encoders.py types.py typing.py
@@ -20,9 +20,9 @@ src/pboot/
 ## 三条规则
 
 **一、根目录的文件名就是导入契约。** 根目录每一个模块都对应一个别人认识的名字：
-要么与 Flask 对位（`pboot.config`、`pboot.globals`、`pboot.blueprints`、
-`pboot.sessions`…），要么与 FastAPI/Starlette 对位（`pboot.routing`、
-`pboot.responses`、`pboot.datastructures`…）。两者都是给用户写的代码用，
+要么与 Flask 对位（`core.config`、`core.globals`、`core.blueprints`、
+`core.sessions`…），要么与 FastAPI/Starlette 对位（`core.routing`、
+`core.responses`、`core.datastructures`…）。两者都是给用户写的代码用，
 所以它们留在根目录，且不轻易改名。
 
 **二、`_internal/` 里的东西随时可变。** 引擎实现（`applications`、`flask_compat`、
@@ -32,7 +32,7 @@ src/pboot/
 任何小版本里调整，不构成兼容承诺。
 
 **三、跨层只用绝对导入。** 从 `_internal/` 往外引用一律写
-`from pboot.routing import …`，不写相对路径，读代码时不用数点。
+`from core.routing import …`，不写相对路径，读代码时不用数点。
 
 ## 什么时候该放哪
 
@@ -55,23 +55,23 @@ src/pboot/
 
 | 旧路径 | 新路径 |
 | --- | --- |
-| `pboot.applications` | `pboot._internal.applications` |
-| `pboot.compat` | `pboot._internal.flask_compat` |
-| `pboot.utils` | `pboot._internal.utils` |
-| `pboot.exception_handlers` | `pboot._internal.exception_handlers` |
-| `pboot.logger` | `pboot._internal.logger` |
-| `pboot._datastructures` | `pboot._internal.structures` |
-| `pboot._local` | `pboot._internal.local` |
-| `pboot._import` | `pboot._internal.importer` |
-| `pboot._version` | `pboot._internal.version` |
-| `pboot._body_limit` | `pboot._internal.body_limit` |
-| `pboot._form_limits` | `pboot._internal.form_limits` |
-| `pboot._templating_impl` | `pboot._internal.jinja` |
-| `pboot.sansio.*` | `pboot._internal.sansio.*` |
+| `core.applications` | `core._internal.applications` |
+| `core.compat` | `core._internal.flask_compat` |
+| `core.utils` | `core._internal.utils` |
+| `core.exception_handlers` | `core._internal.exception_handlers` |
+| `core.logger` | `core._internal.logger` |
+| `core._datastructures` | `core._internal.structures` |
+| `core._local` | `core._internal.local` |
+| `core._import` | `core._internal.importer` |
+| `core._version` | `core._internal.version` |
+| `core._body_limit` | `core._internal.body_limit` |
+| `core._form_limits` | `core._internal.form_limits` |
+| `core._templating_impl` | `core._internal.jinja` |
+| `core.sansio.*` | `core._internal.sansio.*` |
 
 两条建议：
 
-- 这些路径本来就不是给人用的。真正需要的东西基本都在 `from pboot import …` 里，
-  先查 `pboot/__init__.py` 有没有导出，能用就别引模块。
-- 迁移时直接全局搜索 `from pboot.` 和 `import pboot.`，命中上表的就替换；
+- 这些路径本来就不是给人用的。真正需要的东西基本都在 `from core import …` 里，
+  先查 `core/__init__.py` 有没有导出，能用就别引模块。
+- 迁移时直接全局搜索 `from core.` 和 `import core.`，命中上表的就替换；
   没命中的说明是公开路径，不用动。

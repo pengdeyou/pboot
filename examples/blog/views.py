@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from pboot import (
+from core import (
     Blueprint,
     Response,
     abort,
@@ -25,7 +25,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 
 def get_store() -> Store:
     """从应用状态里取出存储层。"""
-    from pboot import current_app
+    from core import current_app
 
     store: Store = current_app.state.store
     return store
@@ -95,7 +95,7 @@ async def create_post() -> Response:
 
 async def _save_upload(upload: Any) -> str:
     """把上传的文件存到上传目录，返回文件名。"""
-    from pboot import current_app
+    from core import current_app
 
     folder = current_app.config["UPLOAD_FOLDER"]
     os.makedirs(folder, exist_ok=True)
@@ -117,7 +117,7 @@ async def export_posts() -> Response:
     import csv
     import io
 
-    from pboot import send_file
+    from core import send_file
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)

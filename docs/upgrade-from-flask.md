@@ -14,7 +14,7 @@ from flask import Flask
 app = Flask(__name__)
 
 # 之后
-from pboot import Pboot
+from core import Pboot
 app = Pboot(__name__, flask_context=True)
 ```
 
@@ -77,7 +77,7 @@ $ python tools/flask2pboot.py --apply myproject/    # 真正写入
 
 | 改写 | 例子 |
 | --- | --- |
-| import | `import flask` → `import pboot`，`from flask import Flask` → `from pboot import Pboot` |
+| import | `import flask` → `import core`，`from flask import Flask` → `from core import Pboot` |
 | 请求体读取 | `request.form` → `await request.form()`，`request.get_json()` → `await request.json()` |
 | 异步化 | 含 `await` 的函数自动改成 `async def` |
 
@@ -91,7 +91,7 @@ $ python tools/flask2pboot.py --apply myproject/    # 真正写入
 $ python tools/flask2pboot.py myproject/
 
 === myproject/app.py ===
-  - import flask → import pboot
+  - import flask → import core
   - request.get_json() → await request.json()
   - 函数改为 async def
 
@@ -118,7 +118,7 @@ $ python tools/flask2pboot.py myproject/
 ### FastAPI 风格路由：类型校验 + 自动文档
 
 ```python
-from pboot import Pboot
+from core import Pboot
 from validator import BaseModel
 
 app = Pboot()

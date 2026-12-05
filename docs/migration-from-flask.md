@@ -20,7 +20,7 @@ $ python tools/flask2pboot.py --apply myproject/    # 真正写入
 
 | 改写 | 例子 |
 | --- | --- |
-| import | `import flask` → `import pboot`，`from flask import Flask` → `from pboot import Pboot` |
+| import | `import flask` → `import core`，`from flask import Flask` → `from core import Pboot` |
 | 请求体读取 | `request.form` → `await request.form()`，`request.get_json()` → `await request.json()` |
 | 异步化 | 含有 `await` 的函数自动改成 `async def` |
 
@@ -69,12 +69,12 @@ $ pytest tests/test_flask_parity.py tests/test_flask_migration.py -q
 
 ```python
 # 3.x
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__)
 
 # 4.x —— 写法不变
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__)
 ```
@@ -101,7 +101,7 @@ app = Pboot(
 ### FastAPI 风格（推荐用于 API）
 
 ```python
-from pboot import Query
+from core import Query
 
 @app.get("/users/{user_id}")
 async def show_user(user_id: int, q: str | None = Query(None)):
@@ -132,7 +132,7 @@ async def show_user(user_id):
 上下文的语义没有变化：
 
 ```python
-from pboot import g, request, session, current_app
+from core import g, request, session, current_app
 ```
 
 区别在于请求体是异步读取的：
@@ -150,7 +150,7 @@ async def submit():
 ## 蓝图
 
 ```python
-from pboot import Blueprint
+from core import Blueprint
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -167,7 +167,7 @@ app.register_blueprint(bp)
 ## 模板
 
 ```python
-from pboot import render_template
+from core import render_template
 
 @app.route("/hello/<name>")
 async def hello(name):

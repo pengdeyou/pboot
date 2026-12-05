@@ -8,7 +8,7 @@
 import asyncio
 import json
 
-from pboot import Pboot
+from core import Pboot
 from kernel.responses import JSONResponse
 
 

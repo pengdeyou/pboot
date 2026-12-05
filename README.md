@@ -8,7 +8,7 @@
 在保留 Flask 风格易用 API 的同时，获得异步运行时、类型驱动校验与自动 OpenAPI 文档。
 
 ```python
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__)
 
@@ -51,8 +51,8 @@ $ pip install -U "pboot[standard]"
 FastAPI 风格（类型驱动 + 自动文档）：
 
 ```python
-from pboot import Pboot
-from pboot.params import Query
+from core import Pboot
+from core.params import Query
 
 app = Pboot(__name__)
 
@@ -73,7 +73,7 @@ async def show_user(user_id: int):
 ### 蓝图
 
 ```python
-from pboot import Blueprint
+from core import Blueprint
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -91,7 +91,7 @@ async def hello(name):
 ### 模板
 
 ```python
-from pboot import render_template
+from core import render_template
 
 
 @app.get("/hello/{name}")
@@ -117,7 +117,7 @@ $ pboot shell
 ## 测试
 
 ```python
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__)
 
@@ -159,7 +159,7 @@ $ python tools/flask2pboot.py --diff myproject/   # 看 diff
 $ python tools/flask2pboot.py --apply myproject/  # 写入
 ```
 
-它会把 `import flask` 改成 `import pboot`、`Flask` 改成 `Pboot`、
+它会把 `import flask` 改成 `import core`、`Flask` 改成 `Pboot`、
 `request.form` 改成 `await request.form()`，并把相关函数改成 `async def`，
 注释和排版都会保留。
 

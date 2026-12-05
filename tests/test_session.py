@@ -1,7 +1,7 @@
 import pytest
 
-from pboot import session
-from pboot.sessions import (
+from core import session
+from core.sessions import (
     NullSession,
     SecureCookieSession,
     SecureCookieSessionInterface,

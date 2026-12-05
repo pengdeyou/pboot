@@ -2,7 +2,7 @@
 
 
 def test_typing_module():
-    from pboot import typing as ft
+    from core import typing as ft
 
     for name in (
         "ResponseValue",
@@ -28,7 +28,7 @@ def test_typing_module():
 
 
 def test_debughelpers_module():
-    from pboot import debughelpers as dh
+    from core import debughelpers as dh
 
     assert issubclass(dh.UnexpectedUnicodeError, AssertionError)
     assert issubclass(dh.DebugFilesKeyError, KeyError)
@@ -37,11 +37,11 @@ def test_debughelpers_module():
 
 
 def test_sansio_aliases():
-    from pboot._internal.applications import Pboot
-    from pboot.blueprints import Blueprint
-    from pboot._internal.sansio.app import App
-    from pboot._internal.sansio.blueprints import SansioBlueprint
-    from pboot._internal.sansio.scaffold import Scaffold
+    from core._internal.applications import Pboot
+    from core.blueprints import Blueprint
+    from core._internal.sansio.app import App
+    from core._internal.sansio.blueprints import SansioBlueprint
+    from core._internal.sansio.scaffold import Scaffold
 
     assert App is Pboot
     assert SansioBlueprint is Blueprint
@@ -49,21 +49,21 @@ def test_sansio_aliases():
 
 
 def test_logging_alias():
-    from pboot.logging import errors_stream, wsgi_errors_stream
+    from core.logging import errors_stream, wsgi_errors_stream
 
     assert wsgi_errors_stream() is not None
     assert errors_stream() is not None
 
 
 def test_wrappers_base_aliases():
-    from pboot.wrappers import Request, RequestBase, Response, ResponseBase
+    from core.wrappers import Request, RequestBase, Response, ResponseBase
 
     assert issubclass(Request, RequestBase)
     assert issubclass(Response, ResponseBase)
 
 
 def test_cli_compat_names():
-    from pboot import cli
+    from core import cli
 
     for name in (
         "AppGroup",
@@ -81,7 +81,7 @@ def test_cli_compat_names():
 
 
 def test_app_has_cli_group(app):
-    from pboot.cli import AppGroup
+    from core.cli import AppGroup
 
     assert isinstance(app.cli, AppGroup)
     assert app.cli.name == app.name
@@ -91,7 +91,7 @@ def test_app_cli_command_is_registered(app):
     @app.cli.command()
     def ping():
         """A custom command."""
-        from pboot import current_app
+        from core import current_app
 
         print(current_app.name)
 
@@ -102,19 +102,19 @@ def test_app_cli_command_is_registered(app):
 def test_app_cli_command_runs_from_the_cli(tmp_dir, monkeypatch):
     from click.testing import CliRunner
 
-    from pboot.cli import cli
+    from core.cli import cli
 
     module_dir = tmp_dir / "clicmd"
     if not module_dir.exists():
         module_dir.mkdir()
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
-        "from pboot import Pboot\n\n"
+        "from core import Pboot\n\n"
         "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.cli.command()\n"
         "def ping():\n"
         '    """A custom command."""\n'
-        "    from pboot import current_app\n"
+        "    from core import current_app\n"
         "    print('pong', current_app.name)\n",
         encoding="utf-8",
     )
@@ -131,7 +131,7 @@ def test_app_cli_command_runs_from_the_cli(tmp_dir, monkeypatch):
 
 
 def test_script_info_loads_app(app):
-    from pboot.cli import ScriptInfo
+    from core.cli import ScriptInfo
 
     info = ScriptInfo(app=app)
     assert info.load_app() is app
@@ -140,7 +140,7 @@ def test_script_info_loads_app(app):
 def test_locate_app(app):
     import types
 
-    from pboot.cli import locate_app
+    from core.cli import locate_app
 
     module = types.ModuleType("fake")
     module.app = app
@@ -152,7 +152,7 @@ def test_locate_app(app):
 def test_find_app_by_string(app):
     import types
 
-    from pboot.cli import find_app_by_string
+    from core.cli import find_app_by_string
 
     module = types.ModuleType("fake")
     module.myapp = app
@@ -162,8 +162,8 @@ def test_find_app_by_string(app):
 
 
 def test_with_appcontext_pushes_context(app):
-    from pboot import current_app
-    from pboot.cli import with_appcontext
+    from core import current_app
+    from core.cli import with_appcontext
 
     seen = {}
 

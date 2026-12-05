@@ -6,8 +6,8 @@
 
 import pytest
 
-from pboot import Pboot
-from pboot.testclient import TestClient
+from core import Pboot
+from core.testclient import TestClient
 
 
 class Boom(Exception):

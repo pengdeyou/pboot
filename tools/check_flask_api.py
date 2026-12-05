@@ -159,24 +159,24 @@ def main() -> int:
         print("  pip install flask")
         return 0
 
-    import pboot
+    import core
 
     differences: list[str] = []
 
     # 1) 顶层导出
-    for name in sorted(public_names(flask) - public_names(pboot)):
+    for name in sorted(public_names(flask) - public_names(core)):
         if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
             continue
         differences.append(f"pboot 顶层缺少 {name}")
 
     # 2) 应用类
-    for name in sorted(public_names(flask.Flask) - public_names(pboot.Pboot)):
+    for name in sorted(public_names(flask.Flask) - public_names(core.Pboot)):
         if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
             continue
         differences.append(f"pboot.Pboot 缺少 {name}")
 
     # 3) 蓝图类
-    for name in sorted(public_names(flask.Blueprint) - public_names(pboot.Blueprint)):
+    for name in sorted(public_names(flask.Blueprint) - public_names(core.Blueprint)):
         if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
             continue
         differences.append(f"pboot.Blueprint 缺少 {name}")

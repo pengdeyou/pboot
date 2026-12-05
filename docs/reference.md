@@ -12,7 +12,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `Pboot(import_name, **kwargs)` | 创建应用，`import_name` 用于定位模板与静态目录 |
 | `Pboot(..., template_folder=..., static_folder=..., static_url_path=...)` | 指定模板目录与静态目录（Flask 风格） |
 | `app.config` | 配置字典，支持 `from_envvar` / `from_prefixed_env` / `from_pyfile` / `from_object` / `from_file` / `from_mapping` / `get_namespace` |
-| `app.config_class` | 配置类，默认 `pboot.Config` |
+| `app.config_class` | 配置类，默认 `core.Config` |
 | `app.default_config` | 默认配置项，可被子类覆盖 |
 | `app.debug` | 调试模式 |
 | `app.testing` | 是否处于测试模式 |
@@ -77,7 +77,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `app.app_context()` | 应用上下文管理器 |
 | `app.request_context(path)` | 请求上下文管理器 |
 | `app.test_request_context(path)` | 同上（测试用） |
-| `app.copy_current_request_context` | 见 `pboot.copy_current_request_context` |
+| `app.copy_current_request_context` | 见 `core.copy_current_request_context` |
 | `app.has_app_context()` / `has_request_context()` | 见 `pboot` 顶层导出 |
 
 ### 资源
@@ -161,7 +161,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 | `app.make_default_options_response` | Werkzeug 的 OPTIONS 处理 | 路由自动处理 OPTIONS |
 | `app.make_aborter` / `aborter_class` | Werkzeug 的异常构造 | `abort()` / `HTTPException` |
 | `app.trap_http_exception` | Werkzeug 异常归类 | `errorhandler` 直接按状态码匹配 |
-| `app.app_ctx_globals_class` | Werkzeug 的全局对象 | `pboot.g` |
+| `app.app_ctx_globals_class` | Werkzeug 的全局对象 | `core.g` |
 
 ## 文件与下载
 
@@ -174,7 +174,7 @@ Pboot 4.0 的应用类保留 Flask 3.x 的绝大部分公开方法，
 `send_from_directory` 可以直接使用用户输入，不会被 `../` 之类的路径穿越：
 
 ```python
-from pboot import send_from_directory
+from core import send_from_directory
 
 @app.route("/download/<name>")
 async def download(name):
@@ -192,7 +192,7 @@ async def download(name):
 `send_from_directory` 可以直接使用用户输入，不会被 `../` 之类的路径穿越：
 
 ```python
-from pboot import send_from_directory
+from core import send_from_directory
 
 @app.route("/download/<name>")
 async def download(name):
@@ -202,7 +202,7 @@ async def download(name):
 ## 顶层导出
 
 ```python
-from pboot import (
+from core import (
     Pboot, Blueprint, APIRouter,
     current_app, g, request, session,
     render_template, render_template_string, stream_template,
@@ -217,12 +217,12 @@ from pboot import (
 )
 ```
 
-信号在 `pboot.signals` 下，类型别名在 `pboot.typing` 下。
+信号在 `core.signals` 下，类型别名在 `core.typing` 下。
 
 ## SSE 与 WebSocket
 
 ```python
-from pboot import EventSourceResponse, ServerSentEvent, WebSocket
+from core import EventSourceResponse, ServerSentEvent, WebSocket
 
 @app.get("/events", response_class=EventSourceResponse)
 async def events():

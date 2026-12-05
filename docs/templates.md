@@ -5,7 +5,7 @@ Pboot 用 Jinja2 渲染模板，模板目录默认是应用根目录下的 `temp
 ## 渲染
 
 ```python
-from pboot import render_template
+from core import render_template
 
 
 @app.route("/hello/<name>")
@@ -16,7 +16,7 @@ async def hello(name):
 也可以渲染字符串：
 
 ```python
-from pboot import render_template_string
+from core import render_template_string
 
 render_template_string("Hello {{ name }}", name="Pboot")
 ```
@@ -60,11 +60,11 @@ def now():
     return datetime.now()
 ```
 
-也可以直接用模板引擎的装饰器（``pboot_view`` 是 pboot 自带的模板引擎，
-Jinja2 的上游分支，导入名从 ``jinja2`` 改成了 ``pboot_view``）：
+也可以直接用模板引擎的装饰器（``view`` 是 pboot 自带的模板引擎，
+Jinja2 的上游分支，导入名从 ``jinja2`` 改成了 ``view``）：
 
 ```python
-from pboot_view import pass_environment
+from view import pass_environment
 
 app.jinja_env.filters["shout"] = shout
 ```
@@ -102,7 +102,7 @@ app.config["EXPLAIN_TEMPLATE_LOADING"] = True
 ## 流式渲染
 
 ```python
-from pboot import stream_template
+from core import stream_template
 
 
 @app.route("/stream")
@@ -115,7 +115,7 @@ async def stream():
 也可以直接用 Starlette 的 `Jinja2Templates`：
 
 ```python
-from pboot import Jinja2Templates
+from core import Jinja2Templates
 
 templates = Jinja2Templates(directory="templates")
 

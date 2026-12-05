@@ -17,7 +17,7 @@ $ pip install -U "pboot[standard]"
 新建 `app.py`：
 
 ```python
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__, flask_context=True)
 

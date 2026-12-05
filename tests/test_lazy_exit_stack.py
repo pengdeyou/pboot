@@ -6,8 +6,8 @@
 
 import pytest
 
-from pboot import File, Pboot, Request, UploadFile
-from pboot.testclient import TestClient
+from core import File, Pboot, Request, UploadFile
+from core.testclient import TestClient
 
 
 def test_upload_file_closed_after_response():

@@ -3,8 +3,8 @@ import uuid
 
 import pytest
 
-from pboot import jsonify
-from pboot.json import dumps, loads
+from core import jsonify
+from core.json import dumps, loads
 
 
 def test_dumps_without_context():
@@ -77,7 +77,7 @@ def test_json_response_directive(app, client):
 
 
 def test_tagged_json_serializer_roundtrip():
-    from pboot.json.tag import TaggedJSONSerializer
+    from core.json.tag import TaggedJSONSerializer
 
     serializer = TaggedJSONSerializer()
     value = {

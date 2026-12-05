@@ -1,6 +1,22 @@
 Unreleased
 ----------
 
+-   Import path. The package itself is now ``core``: ``from pboot import Pboot``
+    becomes ``from core import Pboot``, matching the one word import names the
+    other three forks already use (``kernel``, ``validator``, ``view``). Only
+    the module name moved. The distribution is still ``pboot``, the console
+    script is still ``pboot`` (``pboot run``), the scope key is still
+    ``pboot``, and ``logging.getLogger("pboot")`` is untouched, so a deployed
+    app keeps its log names and its ``pip install pboot`` line. Inside the
+    package the default ``import_name`` follows the module (it is what walks up
+    from ``__main__`` to find templates and static files, and it would point at
+    the wrong tree otherwise), and ``tools/flask2pboot.py`` now emits
+    ``from core import`` so migrated projects import a package that exists.
+    Application code has to change its imports — ``python -m core`` replaces
+    ``python -m pboot`` too — and docs/ and the examples are updated; 394 tests
+    pass, the request body and parameter snapshots are byte identical, and
+    ``python -m core --help`` works.
+
 -   Performance: trim the per-request hot path. Static routes are looked up
     through a table instead of a linear regex scan (which also skipped the
     four documentation routes), the native telemetry probe is cached while no
@@ -68,7 +84,7 @@ Unreleased
     made the ``POST`` target measure a 422 path instead of a parsed body.
 
 -   New ``Pboot(flask_context=False)`` for applications that only use the
-    Pboot / FastAPI style API. The Flask request context is what ``pboot.ctx``,
+    Pboot / FastAPI style API. The Flask request context is what ``core.ctx``,
     ``g``, the ``request`` proxy, the request hooks and sessions are built on,
     and it costs about 15 µs of CPU per request; an application that does not
     need it can skip the middleware entirely. Registering a Flask-style route
@@ -157,7 +173,7 @@ Unreleased
     truthiness tests) and skips the flattening entirely when none exist, which
     is the common case — hooks registered after the routes are built still take
     effect, the check simply runs per request. Route handlers also read their
-    telemetry object from ``scope["pboot.telemetry"]`` instead of running an
+    telemetry object from ``scope["core.telemetry"]`` instead of running an
     OpenTelemetry context lookup per request (that value is written to both
     places by the same middleware, so the object is identical). A plain route
     drops from 16.8 to 14.5 µs, ``-> dict`` from 20.1 to 17.6 µs,
@@ -190,7 +206,7 @@ Unreleased
     Flask context enabled ``/json`` goes from 26.0 to 24.8 µs.
 
 -   ``flask_context`` now defaults to ``False``. The Flask request context is
-    what ``pboot.ctx``, ``g``, the ``request`` proxy, the request hooks and the
+    what ``core.ctx``, ``g``, the ``request`` proxy, the request hooks and the
     sessions are built on, and it costs about 11 µs of CPU per request; an
     application that only uses the Pboot / FastAPI style API should not pay for
     it by default. **This changes behaviour** for a project that relies on the
@@ -241,7 +257,7 @@ Unreleased
     through ``_operation()``, which looks the request up in the OpenTelemetry
     context on every call — even when the application has no telemetry at all,
     which was the case for most requests; the handler now reads
-    ``scope["pboot.telemetry"]`` first and skips the lookup when it is empty
+    ``scope["core.telemetry"]`` first and skips the lookup when it is empty
     (``_operation_for()``). The effective-route lookup that both ``matches()``
     and ``handle()`` run allocated an empty dict per call when no included
     router was in play. A static route hit no longer goes through
@@ -328,12 +344,12 @@ Unreleased
     profile, plus ``email_validator`` for ``EmailStr``); only four cheap names
     in it — ``Example``, ``ParameterInType``, ``SecuritySchemeType`` and
     ``APIKeyIn`` — were actually imported eagerly, so those moved to a new
-    ``pboot.openapi._types`` module, the security classes import the models
+    ``core.openapi._types`` module, the security classes import the models
     inside ``__init__``, and ``OAuth2``'s ``flows`` default became ``None``
     instead of an ``OAuthFlowsModel()`` instance built at class creation.
     ``openapi.utils`` and ``openapi.docs`` are imported from ``Pboot.openapi()``
-    and the documentation routes now. ``pboot.templating`` became a facade over
-    ``pboot._internal.jinja`` so jinja2 (40 ms) is loaded on first use, with
+    and the documentation routes now. ``core.templating`` became a facade over
+    ``core._internal.jinja`` so jinja2 (40 ms) is loaded on first use, with
     ``jinja_environment`` a lazy descriptor; ``jinja2`` is not in
     ``sys.modules`` after ``import pboot`` any more. ``telemetry._api`` keeps
     its OpenTelemetry annotations as strings and creates the context key on
@@ -347,18 +363,18 @@ Unreleased
     is deferred that changes behaviour: 391 tests green, the body and
     parameter snapshots byte identical, and ``/openapi.json``, ``/docs``,
     ``/redoc``, every security scheme, the template helpers and
-    ``python -m pboot --help`` all checked by hand.
+    ``python -m core --help`` all checked by hand.
 
--   Templates now run on ``pboot-view``, pboot's own fork of Jinja2, instead of
+-   Templates now run on ``pboot-view`` (``from view import``), pboot's own fork of Jinja2, instead of
     the third-party ``jinja2`` package. Jinja2 was the dependency pboot called
     through five entry points and could not move without upstream; the fork is
-    Jinja2 3.1.6 with the import package renamed to ``pboot_view``, upstream's
+    Jinja2 3.1.6 with the import package renamed to ``view``, upstream's
     test suite carried over (909 tests, all passing) and nothing else touched,
     so the template language, the filters, the sandbox and the extensions are
     exactly what they were. ``Jinja2Templates`` used to be re-exported from
     ``starlette.templating``, which imports ``jinja2`` on import and therefore
     kept the dependency alive by itself; the class is ninety lines, so it is
-    vendored in ``pboot._internal.jinja`` on top of ``pboot_view`` — same
+    vendored in ``core._internal.jinja`` on top of ``pboot_view`` — same
     constructor (``directory=``/``env=``/``context_processors=``), same
     ``TemplateResponse`` signature, same ``url_for`` global, same
     ``http.response.debug`` extension point. Every import in the framework and
@@ -389,7 +405,7 @@ Unreleased
     whether each registered handler is a coroutine function on every request —
     the handler table is fixed when the middleware is built, so that answer is
     computed once. The encoder and the fast response moved to
-    ``pboot._internal.json_fast`` so the error handlers can use them without
+    ``core._internal.json_fast`` so the error handlers can use them without
     importing the router. Interleaved A/B against the previous commit, same
     process, five alternating rounds of 40k requests each, min of the rounds:
     ``GET /json`` 23.44 → 19.38 µs, ``GET /items/{id}`` 43.71 → 37.50 µs,
@@ -548,11 +564,11 @@ Released 2026-12-03
     Flask's test client does it. Pass ``follow_redirects=True`` to
     follow them.
 
--   ``pboot.globals`` gains ``request_ctx``, and ``pboot.templating``
+-   ``core.globals`` gains ``request_ctx``, and ``core.templating``
     re-exports ``stream_with_context``.
 
--   The modules ``pboot.app``, ``pboot.cli``, ``pboot.logging`` and
-    ``pboot.sansio`` are importable from the top level package.
+-   The modules ``core.app``, ``core.cli``, ``core.logging`` and
+    ``core.sansio`` are importable from the top level package.
 
 Version 4.1.2
 -------------
@@ -727,8 +743,8 @@ Released 2026-12-02
 -   Add ``pboot --version``.
 
 -   Type check the Pboot specific code with mypy in strict mode, and keep
-    the public API of Pboot 3.x importable from ``pboot.app``,
-    ``pboot.typing``, ``pboot.debughelpers`` and ``pboot.sansio``.
+    the public API of Pboot 3.x importable from ``core.app``,
+    ``core.typing``, ``core.debughelpers`` and ``core.sansio``.
 
 Version 4.0.0
 -------------
@@ -760,4 +776,4 @@ Released 2026-12-02
     attributes.
 
 -   Werkzeug is no longer a dependency. The few helpers that were used
-    from it live in ``pboot._internal.structures`` now.
+    from it live in ``core._internal.structures`` now.

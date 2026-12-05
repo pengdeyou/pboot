@@ -12,7 +12,7 @@ import pytest
 
 flask = pytest.importorskip("flask")
 
-from pboot import Pboot  # noqa: E402
+from core import Pboot  # noqa: E402
 
 
 @pytest.fixture()
@@ -67,7 +67,7 @@ def pboot_app():
 
     @app.route("/redirect")
     async def do_redirect():
-        from pboot import redirect
+        from core import redirect
 
         return redirect("/hello/pboot")
 
@@ -77,32 +77,32 @@ def pboot_app():
 
     @app.route("/link")
     async def link():
-        from pboot import url_for
+        from core import url_for
 
         return url_for("hello", name="pboot")
 
     @app.route("/external")
     async def external():
-        from pboot import url_for
+        from core import url_for
 
         return url_for("hello", name="pboot", _external=True)
 
     @app.route("/anchor")
     async def anchor():
-        from pboot import url_for
+        from core import url_for
 
         return url_for("hello", name="pboot", _anchor="top")
 
     @app.route("/session")
     async def write_session():
-        from pboot import session
+        from core import session
 
         session["user"] = "x"
         return "ok"
 
     @app.route("/missing")
     async def missing():
-        from pboot import abort
+        from core import abort
 
         abort(404)
 
@@ -192,7 +192,7 @@ def test_send_file_disposition(flask_app, pboot_app, tmp_dir):
 
     @pboot_app.route("/download")
     async def download_pboot():
-        from pboot import send_file
+        from core import send_file
 
         return send_file(str(path))
 

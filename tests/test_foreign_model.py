@@ -10,8 +10,8 @@ validator.BaseModel，也没有对应的 core schema 钩子，参数解析会把
 
 import pytest
 
-from pboot import Pboot
-from pboot.exceptions import ForeignModelError
+from core import Pboot
+from core.exceptions import ForeignModelError
 from validator import BaseModel
 
 pydantic = pytest.importorskip("pydantic", reason="需要装了真 pydantic 才有对照物")

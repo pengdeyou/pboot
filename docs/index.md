@@ -55,7 +55,7 @@ $ uv run --group docs mkdocs serve
 ## 一分钟速览
 
 ```python
-from pboot import Pboot
+from core import Pboot
 
 app = Pboot(__name__, flask_context=True)  # 用到下面的 Flask 风格路由才需要
 

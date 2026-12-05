@@ -81,7 +81,7 @@ App: myapp
 @app.cli.command()
 def seed():
     """填充数据库。"""
-    from pboot import current_app
+    from core import current_app
 
     click.echo(f"seeding {current_app.name}")
 ```

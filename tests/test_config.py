@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from pboot import Config
+from core import Config
 
 
 def test_config_is_dict(app):
@@ -36,7 +36,7 @@ def test_from_object(app):
 
 
 def test_from_object_with_import_string(app):
-    app.config.from_object("pboot.config.Config")
+    app.config.from_object("core.config.Config")
     assert "Config" not in app.config
 
 

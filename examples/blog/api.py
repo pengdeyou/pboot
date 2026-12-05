@@ -11,8 +11,8 @@ from typing import Annotated
 
 from validator import BaseModel, Field
 
-from pboot import APIRouter, Depends, Header, HTTPException, Query, WebSocket
-from pboot.sse import EventSourceResponse, ServerSentEvent
+from core import APIRouter, Depends, Header, HTTPException, Query, WebSocket
+from core.sse import EventSourceResponse, ServerSentEvent
 
 from .store import Store, verify_password
 from .views import get_store

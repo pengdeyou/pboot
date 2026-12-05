@@ -9,7 +9,7 @@ from typing import Annotated
 
 from validator import BaseModel, Field
 
-from pboot import Depends, Pboot, Query
+from core import Depends, Pboot, Query
 
 app = Pboot(title="示例 API", version="1.0.0")
 
@@ -47,7 +47,7 @@ async def create_item(item: ItemIn) -> Item:
 async def read_item(item_id: int) -> Item:
     """按编号读取物品。"""
     if item_id not in items:
-        from pboot import HTTPException
+        from core import HTTPException
 
         raise HTTPException(status_code=404, detail="Item not found")
     return items[item_id]

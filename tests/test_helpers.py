@@ -4,7 +4,7 @@ import tempfile
 
 import pytest
 
-from pboot import (
+from core import (
     abort,
     flash,
     get_flashed_messages,
@@ -160,13 +160,13 @@ def test_send_from_directory(app):
 
 
 def test_get_root_path(app):
-    from pboot import get_root_path
+    from core import get_root_path
 
     assert os.path.isdir(get_root_path("pboot"))
 
 
 def test_stream_with_context(app):
-    from pboot import stream_with_context
+    from core import stream_with_context
 
     def generate():
         yield "a"
@@ -177,9 +177,9 @@ def test_stream_with_context(app):
 
 
 def test_get_template_attribute(app):
-    from pboot_view import TemplateNotFound
+    from view import TemplateNotFound
 
-    from pboot import get_template_attribute
+    from core import get_template_attribute
 
     with app.app_context():
         with pytest.raises(TemplateNotFound):
@@ -187,7 +187,7 @@ def test_get_template_attribute(app):
 
 
 def test_debug_flag(monkeypatch):
-    from pboot import get_debug_flag
+    from core import get_debug_flag
 
     monkeypatch.delenv("PBOOT_DEBUG", raising=False)
     assert get_debug_flag() is False
@@ -200,7 +200,7 @@ def test_debug_flag(monkeypatch):
 
 
 def test_load_dotenv_flag(monkeypatch):
-    from pboot import get_load_dotenv
+    from core import get_load_dotenv
 
     monkeypatch.delenv("PBOOT_SKIP_DOTENV", raising=False)
     assert get_load_dotenv() is True
