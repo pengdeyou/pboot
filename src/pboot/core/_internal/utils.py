@@ -81,9 +81,9 @@ def create_model_field(
     try:
         return v2.ModelField(mode=mode, name=name, field_info=field_info)
     except PydanticSchemaGenerationError:
-        raise core.exceptions.PbootError(
-            _invalid_args_message.format(type_=type_)
-        ) from None
+        from pboot.core.exceptions import PbootError
+
+        raise PbootError(_invalid_args_message.format(type_=type_)) from None
 
 
 def generate_operation_id_for_path(

@@ -1,3 +1,11 @@
+Version 6.1.4
+-------------
+
+-   ``create_model_field`` raised ``NameError: core`` instead of its intended
+    message when a parameter annotation cannot be turned into a schema — a
+    leftover from moving the package under ``pboot``. It raises
+    ``PbootError`` again.
+
 Version 6.1.3
 -------------
 

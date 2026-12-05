@@ -6,4 +6,4 @@ application class can use it without circular imports.
 
 from __future__ import annotations
 
-__version__ = "6.1.3"
+__version__ = "6.1.4"

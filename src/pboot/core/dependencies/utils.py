@@ -102,48 +102,6 @@ from pboot.core.exceptions import DependencyScopeError
 from pboot.core.security.oauth2 import SecurityScopes
 from pboot.core.types import DependencyCacheKey, UnionType
 
-multipart_not_installed_error = (
-    'Form data requires "python-multipart" to be installed. \n'
-    'You can install "python-multipart" with: \n\n'
-    "pip install python-multipart\n"
-)
-multipart_incorrect_install_error = (
-    'Form data requires "python-multipart" to be installed. '
-    'It seems you installed "multipart" instead. \n'
-    'You can remove "multipart" with: \n\n'
-    "pip uninstall multipart\n\n"
-    'And then install "python-multipart" with: \n\n'
-    "pip install python-multipart\n"
-)
-
-
-def ensure_multipart_is_installed() -> None:
-    try:
-        from python_multipart import __version__
-
-        # Import an attribute that can be mocked/deleted in testing
-        assert __version__ > "0.0.12"
-    except (ImportError, AssertionError):
-        try:
-            # __version__ is available in both multiparts, and can be mocked
-            from multipart import __version__  # type: ignore[no-redef,import-untyped]
-
-            assert __version__
-            try:
-                # parse_options_header is only available in the right multipart
-                from multipart.multipart import (
-                    parse_options_header,  # type: ignore[import-untyped]
-                )
-
-                assert parse_options_header
-            except ImportError:
-                logger.error(multipart_incorrect_install_error)
-                raise RuntimeError(multipart_incorrect_install_error) from None
-        except ImportError:
-            logger.error(multipart_not_installed_error)
-            raise RuntimeError(multipart_not_installed_error) from None
-
-
 def get_parameterless_sub_dependant(*, depends: params.Depends, path: str) -> Dependant:
     assert callable(depends.dependency), (
         "A parameter-less dependency must have a callable dependency"
@@ -567,7 +525,6 @@ def analyze_param(
             field_info.in_ = params.ParamTypes.query
         use_annotation_from_field_info = use_annotation
         if isinstance(field_info, params.Form):
-            ensure_multipart_is_installed()
             if _get_form_union_models(field_info.annotation):
                 field_info.annotation = _add_form_union_validators(
                     field_info.annotation
