@@ -6,14 +6,14 @@ Pboot 同时实现两种服务器接口：同一个 `app` 对象交给 uvicorn /
 ## Granian（RSGI，默认）
 
 ```console
-$ pip install "pboot[rsgi]"
+$ pip install "pboot-web[rsgi]"
 $ granian --interface rsgi app:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 
-或者用 `pboot run`，默认接口就是 rsgi：
+或者用 `pboot-web run`，默认接口就是 rsgi：
 
 ```console
-$ pboot --app app:app run --host 0.0.0.0 --port 8000 --workers 4
+$ pboot-web --app app:app run --host 0.0.0.0 --port 8000 --workers 4
 ```
 
 RSGI 下请求和响应都是原生调用：请求体读一次，普通响应一次 `response_bytes`，
@@ -50,10 +50,10 @@ $ uvicorn app:app --host 0.0.0.0 --port 8000
 $ uvicorn app:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 
-同样的多进程也能用 `pboot run` 起，显式指定 ASGI 接口：
+同样的多进程也能用 `pboot-web run` 起，显式指定 ASGI 接口：
 
 ```console
-$ pboot --app app:app run --interface asgi --host 0.0.0.0 --port 8000 --workers 4
+$ pboot-web --app app:app run --interface asgi --host 0.0.0.0 --port 8000 --workers 4
 ```
 
 ## gunicorn
@@ -77,7 +77,7 @@ app.root_path = "/api"
 挂载到另一个 ASGI 应用里：
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 main = Pboot(__name__)
 main.mount("/api", api_app)
@@ -145,7 +145,7 @@ app = Pboot(__name__, max_body_size=16 * 1024 * 1024)
 ```python
 import signal
 
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__)
 
@@ -161,7 +161,7 @@ async def shutdown():
 Celery、RQ、arq 之类的独立队列：
 
 ```python
-from pboot import BackgroundTasks
+from pboot_web import BackgroundTasks
 
 
 @app.post("/send")

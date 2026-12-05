@@ -3,7 +3,7 @@
 ## 测试客户端
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__)
 
@@ -87,7 +87,7 @@ asyncio_mode = "auto"
 ## 依赖覆盖
 
 ```python
-from pboot import Depends
+from pboot_web import Depends
 
 
 async def current_user() -> str:

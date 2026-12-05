@@ -5,8 +5,8 @@ import tempfile
 
 import pytest
 
-from pboot import Pboot
-from pboot.core.globals import app_ctx as _app_ctx
+from pboot_web import Pboot
+from pboot_web.core.globals import app_ctx as _app_ctx
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@
 蓝图是一组可以复用的路由与钩子，注册到应用上之后才会生效。
 
 ```python
-from pboot import Blueprint
+from pboot_web import Blueprint
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -37,7 +37,7 @@ app.register_blueprint(bp, url_prefix="/v2")   # 覆盖前缀
 蓝图里的端点名带蓝图前缀，形式是 `蓝图名.视图名`：
 
 ```python
-from pboot import url_for
+from pboot_web import url_for
 
 url_for("api.item", item_id=3)   # "/api/items/3"
 ```
@@ -140,7 +140,7 @@ bp.record(setup)
 可以直接用 `APIRouter`，用 `include_router` 挂到应用上：
 
 ```python
-from pboot import APIRouter
+from pboot_web import APIRouter
 
 router = APIRouter(prefix="/v2", tags=["v2"])
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from pboot import Pboot, Response
+from pboot_web import Pboot, Response
 
 
 def test_simple_route(app, client):
@@ -171,7 +171,7 @@ def test_url_for(app, client):
 
     @app.route("/link")
     async def link():
-        from pboot import url_for
+        from pboot_web import url_for
 
         return url_for("target")
 
@@ -187,7 +187,7 @@ def test_url_for_with_values(app):
 
 
 def test_url_for_static_file(app, tmp_dir):
-    from pboot.kernel.staticfiles import StaticFiles
+    from pboot_web.kernel.staticfiles import StaticFiles
 
     (tmp_dir / "style.css").write_text("body {}", encoding="utf-8")
     app.mount("/static", StaticFiles(directory=str(tmp_dir)), name="static")
@@ -196,7 +196,7 @@ def test_url_for_static_file(app, tmp_dir):
 
 
 def test_url_for_unknown_endpoint(app):
-    from pboot.core.helpers import BuildError
+    from pboot_web.core.helpers import BuildError
 
     with pytest.raises(BuildError):
         app.url_for("does-not-exist")
@@ -207,7 +207,7 @@ def test_uploaded_files_are_closed_after_the_request(app, client):
 
     @app.route("/upload", methods=["POST"])
     async def upload():
-        from pboot import request
+        from pboot_web import request
 
         form = await request.form()
         captured["file"] = form["file"].file
@@ -241,7 +241,7 @@ def test_head_request(app, client):
 
 
 def test_request_context_is_active(app, client):
-    from pboot import has_request_context, request
+    from pboot_web import has_request_context, request
 
     @app.route("/")
     async def index():
@@ -253,7 +253,7 @@ def test_request_context_is_active(app, client):
 
 
 def test_app_context_is_active(app, client):
-    from pboot import current_app, has_app_context
+    from pboot_web import current_app, has_app_context
 
     @app.route("/")
     async def index():
@@ -267,7 +267,7 @@ def test_app_context_is_active(app, client):
 def test_before_and_after_request(app, client):
     @app.before_request
     async def before():
-        from pboot import g
+        from pboot_web import g
 
         g.value = "before"
 
@@ -278,7 +278,7 @@ def test_before_and_after_request(app, client):
 
     @app.route("/")
     async def index():
-        from pboot import g
+        from pboot_web import g
 
         assert g.value == "before"
         return "ok"
@@ -302,7 +302,7 @@ def test_before_request_can_short_circuit(app, client):
 
 
 def test_after_this_request(app, client):
-    from pboot import after_this_request
+    from pboot_web import after_this_request
 
     @app.route("/")
     async def index():
@@ -390,7 +390,7 @@ def test_automatic_options_can_be_disabled(app, client):
 
 
 def test_url_value_preprocessor(app, client):
-    from pboot import request
+    from pboot_web import request
 
     @app.url_value_preprocessor
     def process(request):
@@ -430,7 +430,7 @@ def test_instance_path(app):
 
 
 def test_response_status_string(app, client):
-    from pboot.core.wrappers import Response
+    from pboot_web.core.wrappers import Response
 
     assert Response("x", status_code=201).status == "201 Created"
     assert Response("x", status_code=404).status == "404 Not Found"
@@ -439,7 +439,7 @@ def test_response_status_string(app, client):
 
 
 def test_url_defaults_on_blueprint(app, client):
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     bp = Blueprint("bp", __name__)
 
@@ -462,7 +462,7 @@ def test_url_defaults_on_blueprint(app, client):
 def test_logger_can_emit(app):
     import logging
 
-    from pboot.core.logging import default_handler
+    from pboot_web.core.logging import default_handler
 
     record = logging.LogRecord("pboot", logging.INFO, "f", 1, "msg", None, None)
     default_handler.emit(record)
@@ -477,7 +477,7 @@ def test_json_serializes_date(app):
 
 def test_flask_route_with_blueprint_registered(app, client):
     """回归: 同时存在 Flask 风格路由与蓝图路由时, 两者都要能匹配。"""
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -501,10 +501,10 @@ def test_flask_route_with_blueprint_registered(app, client):
 
 
 def test_openapi_version_matches_package_version(app, client):
-    import pboot
+    import pboot_web
 
     info = client.get("/openapi.json").json()["info"]
-    assert info["version"] == pboot.__version__
+    assert info["version"] == pboot_web.__version__
 
 
 def test_url_for_static_file_without_static_folder(app):
@@ -516,7 +516,7 @@ def test_url_for_static_file_without_static_folder(app):
 
 
 def test_url_for_external(app, client):
-    from pboot import url_for
+    from pboot_web import url_for
 
     @app.route("/index")
     async def index():

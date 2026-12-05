@@ -14,7 +14,7 @@ from flask import Flask
 app = Flask(__name__)
 
 # 之后
-from pboot import Pboot
+from pboot_web import Pboot
 app = Pboot(__name__, flask_context=True)
 ```
 
@@ -49,7 +49,7 @@ Pboot 仓库里的 `tools/flask2pboot.py` 工具自动改。
 | JSON 输出 | `jsonify` 紧凑 + 结尾换行（debug 下缩进） | 一致 |
 | 测试客户端 | 不跟随重定向 | 一致 |
 | 会话 | 签名 Cookie | 一致 |
-| 开发服务器 | `flask run`（Werkzeug） | `pboot run`（uvicorn） |
+| 开发服务器 | `flask run`（Werkzeug） | `pboot-web run`（uvicorn） |
 
 更细的对照表见 [API 速查](reference.md)，迁移过程中的细节见 [迁移指南](migration-from-flask.md)。
 
@@ -59,7 +59,7 @@ Pboot 仓库里的 `tools/flask2pboot.py` 工具自动改。
 
 ```console
 $ pip uninstall flask
-$ pip install pboot
+$ pip install pboot-web
 ```
 
 其它依赖（SQLAlchemy、JWT 库、requests……）都不用动。
@@ -77,7 +77,7 @@ $ python tools/flask2pboot.py --apply myproject/    # 真正写入
 
 | 改写 | 例子 |
 | --- | --- |
-| import | `import flask` → `import core`，`from flask import Flask` → `from pboot import Pboot` |
+| import | `import flask` → `import core`，`from flask import Flask` → `from pboot-web import Pboot` |
 | 请求体读取 | `request.form` → `await request.form()`，`request.get_json()` → `await request.json()` |
 | 异步化 | 含 `await` 的函数自动改成 `async def` |
 
@@ -96,7 +96,7 @@ $ python tools/flask2pboot.py myproject/
   - 函数改为 async def
 
 以下 2 处需要手工确认：
-  ! myproject/app.py:42：.escape —— 改用 pboot.view.markup.escape
+  ! myproject/app.py:42：.escape —— 改用 pboot_web.view.markup.escape
   ! myproject/app.py:88：.url_map —— Werkzeug 路由表，改用 app.routes
 ```
 
@@ -104,7 +104,7 @@ $ python tools/flask2pboot.py myproject/
 
 | Flask | Pboot 的做法 |
 | --- | --- |
-| `flask.escape` / `flask.Markup` | 改用 `pboot.view.markup` 的 `escape` / `Markup` |
+| `flask.escape` / `flask.Markup` | 改用 `pboot_web.view.markup` 的 `escape` / `Markup` |
 | `app.url_map`、`app.url_rule_class` | 改用 `app.routes` |
 | `app.wsgi_app` | 直接把应用交给 ASGI 服务器 |
 | `app.dispatch_request` / `process_response` / `preprocess_request` | 改用 `before_request` / `after_request` 钩子 |
@@ -118,7 +118,7 @@ $ python tools/flask2pboot.py myproject/
 ### FastAPI 风格路由：类型校验 + 自动文档
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 from validator import BaseModel
 
 app = Pboot()
@@ -152,9 +152,9 @@ async def modern(id: int):
 ### 命令行
 
 ```console
-$ pboot --app myapp run --port 8000
-$ pboot --app myapp routes
-$ pboot --app myapp shell
+$ pboot-web --app myapp run --port 8000
+$ pboot-web --app myapp routes
+$ pboot-web --app myapp shell
 ```
 
 ## 升级后的验证清单
@@ -163,7 +163,7 @@ $ pboot --app myapp shell
 - [ ] 抽查几个关键接口，把响应和升级前对比（下面有现成脚本）
 - [ ] 确认模板能渲染：`render_template` 的路径和上下文都没变
 - [ ] 确认会话能写能读：登录态、flash 消息
-- [ ] 确认蓝图路由都在：`pboot --app myapp routes` 和升级前的 `flask routes` 对一遍
+- [ ] 确认蓝图路由都在：`pboot-web --app myapp routes` 和升级前的 `flask routes` 对一遍
 - [ ] 确认静态文件：`/static/xxx.css` 能访问
 - [ ] 生产部署换成 uvicorn（见下）
 
@@ -175,7 +175,7 @@ $ pboot --app myapp shell
 # compare.py
 import sys
 
-app = sys.argv[1]  # "flask:myapp:app" 或 "pboot:myapp:app"
+app = sys.argv[1]  # "flask:myapp:app" 或 "pboot-web:myapp:app"
 
 with app.test_client() as client:
     for path in ("/", "/api/items", "/login"):
@@ -197,7 +197,7 @@ $ gunicorn -w 4 myapp:app
 # 之后
 $ uvicorn myapp:app --workers 4 --host 0.0.0.0 --port 8000
 # 或者
-$ pboot --app myapp run --workers 4 --port 8000
+$ pboot-web --app myapp run --workers 4 --port 8000
 ```
 
 反向代理、Docker、挂载子路径等见 [部署](deployment.md)。

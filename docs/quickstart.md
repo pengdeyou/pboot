@@ -3,13 +3,13 @@
 ## 安装
 
 ```console
-$ pip install -U pboot
+$ pip install -U pboot-web
 ```
 
 需要开发服务器与测试客户端时：
 
 ```console
-$ pip install -U "pboot[standard]"
+$ pip install -U "pboot-web[standard]"
 ```
 
 ## 第一个应用
@@ -17,7 +17,7 @@ $ pip install -U "pboot[standard]"
 新建 `app.py`：
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__, flask_context=True)
 
@@ -34,7 +34,7 @@ async def index():
 启动：
 
 ```console
-$ pboot run --app app
+$ pboot-web run --app app
   * Running on http://127.0.0.1:8000/
 ```
 

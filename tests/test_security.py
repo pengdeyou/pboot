@@ -10,7 +10,7 @@ import pathlib
 
 import pytest
 
-from pboot import Blueprint, Pboot, send_file, send_from_directory
+from pboot_web import Blueprint, Pboot, send_file, send_from_directory
 
 
 @pytest.fixture()
@@ -91,7 +91,7 @@ def test_max_content_length_is_enforced(app, client):
 
     @app.post("/echo")
     async def echo():
-        from pboot import request
+        from pboot_web import request
 
         body = await request.body()
         return {"size": len(body)}
@@ -106,7 +106,7 @@ def test_max_body_size_argument_wins_over_config():
 
     @application.post("/echo")
     async def echo():
-        from pboot import request
+        from pboot_web import request
 
         body = await request.body()
         return {"size": len(body)}
@@ -130,7 +130,7 @@ def test_session_without_secret_key_fails_on_write():
 
     @application.route("/set")
     async def set_value():
-        from pboot import session
+        from pboot_web import session
 
         session["user"] = "x"
         return "ok"
@@ -145,7 +145,7 @@ def test_session_cookie_is_httponly(app, client):
 
     @app.route("/set")
     async def set_value():
-        from pboot import session
+        from pboot_web import session
 
         session["user"] = "x"
         return "ok"
@@ -162,7 +162,7 @@ def test_templates_escape_user_input(app, client, templates_dir):
 
     @app.route("/echo/<value>")
     async def echo(value: str):
-        from pboot import render_template
+        from pboot_web import render_template
 
         return render_template("escape.html", value=value)
 

@@ -1,7 +1,7 @@
 # Pboot 文档
 
 Pboot 是一个 ASGI Web 框架，保留 FastAPI 与 Flask 两套易用 API。它的 ASGI 层、
-校验和模板引擎是自研 fork（`pboot.kernel`、`pboot.validator`、`pboot.view`），不再依赖上游的
+校验和模板引擎是自研 fork（`pboot_web.kernel`、`pboot_web.validator`、`pboot_web.view`），不再依赖上游的
 Starlette、Pydantic 和 Jinja2。
 
 ## 目录
@@ -13,7 +13,7 @@ Starlette、Pydantic 和 Jinja2。
 | [上下文与会话](context-and-sessions.md) | 应用上下文、请求上下文、`g`、`session`、消息闪存、信号 |
 | [模板](templates.md) | Jinja 模板、过滤器、上下文处理器 |
 | [蓝图](blueprints.md) | 蓝图、嵌套蓝图、蓝图钩子 |
-| [命令行](cli.md) | `pboot run / routes / shell` 与自定义命令 |
+| [命令行](cli.md) | `pboot-web run / routes / shell` 与自定义命令 |
 | [测试](testing.md) | 测试客户端、会话事务、pytest 集成 |
 | [部署](deployment.md) | uvicorn、多进程、挂载子路径、后台任务 |
 | [安全](security.md) | 密钥、Cookie、请求体限制、文件下载与 CSRF |
@@ -57,7 +57,7 @@ $ uv run --group docs mkdocs serve
 ## 一分钟速览
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__, flask_context=True)  # 用到下面的 Flask 风格路由才需要
 
@@ -73,7 +73,7 @@ async def hello(name):
 ```
 
 ```console
-$ pboot run
+$ pboot-web run
   * Running on http://127.0.0.1:8000/
 ```
 

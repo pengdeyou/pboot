@@ -4,7 +4,7 @@ import tempfile
 
 import pytest
 
-from pboot import (
+from pboot_web import (
     abort,
     flash,
     get_flashed_messages,
@@ -17,7 +17,7 @@ from pboot import (
 
 
 def test_abort_raises_http_exception(app):
-    from pboot.kernel.exceptions import HTTPException
+    from pboot_web.kernel.exceptions import HTTPException
 
     with pytest.raises(HTTPException) as info:
         abort(404)
@@ -26,7 +26,7 @@ def test_abort_raises_http_exception(app):
 
 
 def test_abort_with_message(app):
-    from pboot.kernel.exceptions import HTTPException
+    from pboot_web.kernel.exceptions import HTTPException
 
     with pytest.raises(HTTPException) as info:
         abort(400, "bad input")
@@ -160,13 +160,13 @@ def test_send_from_directory(app):
 
 
 def test_get_root_path(app):
-    from pboot import get_root_path
+    from pboot_web import get_root_path
 
-    assert os.path.isdir(get_root_path("pboot"))
+    assert os.path.isdir(get_root_path("pboot_web"))
 
 
 def test_stream_with_context(app):
-    from pboot import stream_with_context
+    from pboot_web import stream_with_context
 
     def generate():
         yield "a"
@@ -177,9 +177,9 @@ def test_stream_with_context(app):
 
 
 def test_get_template_attribute(app):
-    from pboot.view import TemplateNotFound
+    from pboot_web.view import TemplateNotFound
 
-    from pboot import get_template_attribute
+    from pboot_web import get_template_attribute
 
     with app.app_context():
         with pytest.raises(TemplateNotFound):
@@ -187,7 +187,7 @@ def test_get_template_attribute(app):
 
 
 def test_debug_flag(monkeypatch):
-    from pboot import get_debug_flag
+    from pboot_web import get_debug_flag
 
     monkeypatch.delenv("PBOOT_DEBUG", raising=False)
     assert get_debug_flag() is False
@@ -200,7 +200,7 @@ def test_debug_flag(monkeypatch):
 
 
 def test_load_dotenv_flag(monkeypatch):
-    from pboot import get_load_dotenv
+    from pboot_web import get_load_dotenv
 
     monkeypatch.delenv("PBOOT_SKIP_DOTENV", raising=False)
     assert get_load_dotenv() is True

@@ -1,8 +1,8 @@
 """The FastAPI native features that Pboot keeps."""
 
-from pboot.validator import BaseModel
+from pboot_web.validator import BaseModel
 
-from pboot import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+from pboot_web import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 
 class Item(BaseModel):

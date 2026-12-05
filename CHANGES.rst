@@ -1,10 +1,18 @@
-Version 6.6.0
+Version 7.0.0
 -------------
+
+-   The distribution is now ``pboot-web`` and the import package is
+    ``pboot_web``: ``from pboot_web import Pboot``. The console script follows
+    (``pboot-web run``), and the ``pboot`` name on PyPI is now the server
+    package (a Granian fork), so ``pboot`` and ``pboot-web`` install side by
+    side. Bump the sibling packages with this release: ``pboot-kernel`` 4.0,
+    ``pboot-typing`` 2.0, ``pboot-view`` 5.0, ``pboot-validator`` 3.0,
+    ``pboot-aio`` 5.0, ``pboot-cli`` 2.0.
 
 -   RSGI is now a first-class interface: ``Pboot`` implements Granian's
     ``__rsgi__`` itself, so ``granian --interface rsgi app:app`` serves the
     application with no ASGI wrapper object in between. The request is built
-    from the RSGI scope (``pboot.core.rsgi.build_scope``) and the response is a
+    from the RSGI scope (``pboot_web.core.rsgi.build_scope``) and the response is a
     single ``proto.response_*`` call: ``response_bytes`` for a normal response,
     ``response_stream`` for streaming bodies, ``response_file`` through the
     ``http.response.pathsend`` extension, ``response_empty`` for bodies the
@@ -13,12 +21,12 @@ Version 6.6.0
     ``__rsgi_init__`` / ``__rsgi_del__`` worker hooks. ``lifespan=`` and
     ``on_event`` run once per worker, before the worker accepts connections;
     telemetry is configured and flushed through the same path as ASGI.
--   ``pboot run`` now serves over RSGI on Granian by default, with
+-   ``pboot-web run`` now serves over RSGI on Granian by default, with
     ``--interface asgi`` to keep the ASGI path (Granian, or uvicorn when
     Granian is not installed), plus ``--runtime-threads`` and ``--access-log``.
-    ``pboot[rsgi]`` installs Granian.
+    ``pboot-web[rsgi]`` installs Granian.
 -   WebSockets keep working over RSGI by translating RSGI's message objects into
-    the ASGI messages pboot expects. The ``websocket.http.response`` extension
+    the ASGI messages pboot-web expects. The ``websocket.http.response`` extension
     is not available in RSGI, so a handshake cannot be rejected with an HTTP
     response; ``close(code=...)`` is unaffected.
 
@@ -27,15 +35,15 @@ Version 6.5.0
 
 -   ``pydantic-core`` is no longer a dependency of the whole stack. The Rust
     core is now the in-house ``pboot-validator-core`` (fork of pydantic-core
-    2.50.5) imported as ``pboot.validator.core``; the three imports in
-    ``pboot.core`` moved to the new path, and ``pboot-validator>=2.3.0`` is
+    2.50.5) imported as ``pboot_web.validator.core``; the three imports in
+    ``pboot_web.core`` moved to the new path, and ``pboot-validator>=2.3.0`` is
     required so the old ``pydantic_core``-based release cannot be resolved
     alongside it.
 
 Version 6.4.3
 -------------
 
--   ``pboot --version`` reported the previous release. ``__version__`` was a
+-   ``pboot-web --version`` reported the previous release. ``__version__`` was a
     literal that had to be bumped by hand next to ``pyproject.toml``, and 6.4.2
     missed it; it now reads the installed distribution metadata and only falls
     back to a literal for a source checkout.
@@ -43,15 +51,15 @@ Version 6.4.3
 Version 6.4.2
 -------------
 
--   ``markupsafe`` is replaced by ``pboot.view.markup``: the dependency moves
+-   ``markupsafe`` is replaced by ``pboot_web.view.markup``: the dependency moves
     from ``pboot-view``'s own requirements to an in-house module, so the only
     third-party runtime dependency left in the whole stack is
-    ``pydantic-core``. ``pboot.core.json.tag`` imports ``Markup`` from
-    ``pboot.view.markup`` now.
+    ``pydantic-core``. ``pboot_web.core.json.tag`` imports ``Markup`` from
+    ``pboot_web.view.markup`` now.
 -   ``pboot-view`` floor raised to ``4.1.0``, the first release that ships
-    ``pboot.view.markup``.
+    ``pboot_web.view.markup``.
 -   ``docs/templates.md``, ``docs/upgrade-from-flask.md`` and
-    ``tools/flask2pboot.py`` recommend ``pboot.view.markup`` instead of
+    ``tools/flask2pboot.py`` recommend ``pboot_web.view.markup`` instead of
     ``markupsafe`` for manual escaping.
 
 Version 6.4.1
@@ -60,18 +68,18 @@ Version 6.4.1
 -   ``pboot-kernel`` floor raised to ``3.3.0``. 6.4.0 was uploaded with
     ``pboot-kernel>=3.2.0``, which would let pip resolve the AnyIO-based kernel
     next to ``pboot-aio>=4.16.1``; 3.3.0 is the first kernel release that
-    imports ``pboot.aio``. No code changes.
+    imports ``pboot_web.aio``. No code changes.
 
 Version 6.4.0
 -------------
 
 -   ``anyio`` is replaced by ``pboot-aio``: concurrency primitives now come from
-    ``pboot.aio``, the in-house fork of AnyIO 4.16.1. ``pboot`` and
+    ``pboot_web.aio``, the in-house fork of AnyIO 4.16.1. ``pboot-web`` and
     ``pboot-kernel`` depend on ``pboot-aio>=4.16.1``, so a plain ``pip install
-    pboot`` no longer pulls upstream AnyIO.
+    pboot-web`` no longer pulls upstream AnyIO.
 -   ``click`` is replaced by ``pboot-cli``, the argparse rewrite of the CLI.
-    ``pboot.cli`` is now the implementation and ``pboot.core.cli`` re-exports it
-    for compatibility; ``pboot.cli.testing.CliRunner`` takes the place of
+    ``pboot_web.cli`` is now the implementation and ``pboot_web.core.cli`` re-exports it
+    for compatibility; ``pboot_web.cli.testing.CliRunner`` takes the place of
     ``click.testing.CliRunner``.
 
 Version 6.3.0
@@ -81,14 +89,14 @@ Version 6.3.0
     part of ``pboot-kernel`` and session cookies are signed without an extra
     distribution. The wire format is unchanged, so existing session cookies
     remain valid and ``SECRET_KEY_FALLBACKS`` rotation keeps working.
--   ``pboot-kernel`` is now required at ``>=3.2.0``. Installing pboot pulls in
+-   ``pboot-kernel`` is now required at ``>=3.2.0``. Installing pboot-web pulls in
     six distributions instead of seven.
 
 Version 6.2.0
 -------------
 
 -   ``httpx2`` is no longer a dependency. The test client now runs on the small
-    HTTP client that ships with ``pboot-kernel``, so installing pboot pulls in
+    HTTP client that ships with ``pboot-kernel``, so installing pboot-web pulls in
     seven distributions instead of eight, and none of ``httpx2``'s own
     transitive tree (``httpcore2``, ``idna``, ``truststore``).
 -   ``pboot-kernel`` is now required at ``>=3.1.0``, the release that dropped
@@ -99,7 +107,7 @@ Version 6.1.4
 
 -   ``create_model_field`` raised ``NameError: core`` instead of its intended
     message when a parameter annotation cannot be turned into a schema — a
-    leftover from moving the package under ``pboot``. It raises
+    leftover from moving the package under ``pboot-web``. It raises
     ``PbootError`` again.
 
 Version 6.1.3
@@ -113,7 +121,7 @@ Version 6.1.3
 Version 6.1.2
 -------------
 
--   ``import pboot`` without the ``[otel]`` extra raised ``ModuleNotFoundError``
+-   ``import pboot-web`` without the ``[otel]`` extra raised ``ModuleNotFoundError``
     on the first request: the telemetry middleware was consulted before the
     configuration was looked at, and importing it pulls opentelemetry. The
     request path and the lifespan handler now check the configuration first,
@@ -123,7 +131,7 @@ Version 6.1.2
 Version 6.1.1
 -------------
 
--   6.1.0 asked for ``pboot-typing>=1.0.0``, but ``pboot.typing.annotated_types``
+-   6.1.0 asked for ``pboot-typing>=1.0.0``, but ``pboot_web.typing.annotated_types``
     only exists from 1.1.0. The pin is 1.1.0 now, so the dependency resolves to
     a package that actually imports.
 
@@ -132,14 +140,14 @@ Version 6.1.0
 
 -   Fewer dependencies. ``typing-extensions``, ``typing-inspection``,
     ``annotated-doc`` and ``annotated-types`` now come from
-    ``pboot-typing>=1.1.0``, which vendors them as ``pboot.typing``,
-    ``pboot.typing.inspection``, ``pboot.typing.doc`` and
-    ``pboot.typing.annotated_types``. ``python-multipart`` is gone: the kernel
-    parses forms itself. ``blinker`` is gone: ``pboot.core._signals``
+    ``pboot-typing>=1.1.0``, which vendors them as ``pboot_web.typing``,
+    ``pboot_web.typing.inspection``, ``pboot_web.typing.doc`` and
+    ``pboot_web.typing.annotated_types``. ``python-multipart`` is gone: the kernel
+    parses forms itself. ``blinker`` is gone: ``pboot_web.core._signals``
     implements the four operations the framework needs. Nothing in the public
     API moved.
--   ``opentelemetry-api`` is now the ``pboot[otel]`` extra. Only an application
-    that configures ``telemetry=`` needs it, and ``import pboot`` no longer
+-   ``opentelemetry-api`` is now the ``pboot-web[otel]`` extra. Only an application
+    that configures ``telemetry=`` needs it, and ``import pboot-web`` no longer
     pays for it.
 -   What is left: ``anyio``, ``click``, ``itsdangerous``, ``httpx2`` and
     ``pydantic-core`` (version-pinned, it is a Rust extension).
@@ -150,45 +158,45 @@ Version 6.0.0
 -   One namespace. ``core``, ``kernel``, ``validator`` and ``view`` were four
     generic top-level names — three of them are already taken on PyPI — and any
     of them could be shadowed by a local variable of the same name. They now
-    live under ``pboot``: ``pboot.core`` for the framework body,
-    ``pboot.kernel``, ``pboot.validator`` and ``pboot.view`` for the three
+    live under ``pboot-web``: ``pboot_web.core`` for the framework body,
+    ``pboot_web.kernel``, ``pboot_web.validator`` and ``pboot_web.view`` for the three
     forks, each still shipped by its own distribution
     (``pboot-kernel>=2.0.0``, ``pboot-validator>=2.0.0``,
     ``pboot-view>=4.0.0``). The public import is unchanged from 4.x and is what
-    it was before 5.0: ``from pboot import Pboot``. 5.0's ``from core import``
+    it was before 5.0: ``from pboot-web import Pboot``. 5.0's ``from core import``
     was short lived and never shipped to anyone.
 
     Only the three forks are affected as separate distributions: their wheels
-    ship ``pboot/<name>/**`` and deliberately not ``pboot/__init__.py``, which
-    belongs to the ``pboot`` distribution, so installing or removing one cannot
+    ship ``pboot-web/<name>/**`` and deliberately not ``pboot-web/__init__.py``, which
+    belongs to the ``pboot-web`` distribution, so installing or removing one cannot
     clobber the others. Inside this package every reference moved with the tree
-    (``pboot.core._internal``, ``tools/flask2pboot.py``'s mapping table now
-    emits ``from pboot import``), and the default ``import_name`` is ``pboot``
+    (``pboot_web.core._internal``, ``tools/flask2pboot.py``'s mapping table now
+    emits ``from pboot-web import``), and the default ``import_name`` is ``pboot-web``
     again, so template and static lookup resolves from the same place it did
-    before. ``pboot.__init__`` re-exports the public surface and forwards the
-    two lazy groups (``cli``, the template helpers) to ``pboot.core``; it also
+    before. ``pboot_web.__init__`` re-exports the public surface and forwards the
+    two lazy groups (``cli``, the template helpers) to ``pboot_web.core``; it also
     extends ``__path__`` with ``pkgutil`` so a source checkout plus an installed
-    ``pboot.kernel`` work together during development. 394 tests pass, the
+    ``pboot_web.kernel`` work together during development. 394 tests pass, the
     request body and parameter snapshots are byte identical, and both
-    ``python -m pboot --help`` and ``python -m pboot.core --help`` run.
+    ``python -m pboot-web --help`` and ``python -m pboot_web.core --help`` run.
 
--   The ``pboot`` scope key, ``logging.getLogger("pboot")``, the OTel meter name,
-    the console script ``pboot`` and the ``pboot.tiangolo.com`` documentation
+-   The ``pboot-web`` scope key, ``logging.getLogger("pboot-web")``, the OTel meter name,
+    the console script ``pboot-web`` and the ``pboot_web.tiangolo.com`` documentation
     URLs are unchanged, as they were in 5.0.
 
--   Import path. The package itself is now ``core``: ``from pboot import Pboot``
+-   Import path. The package itself is now ``core``: ``from pboot-web import Pboot``
     becomes ``from core import Pboot``, matching the one word import names the
     other three forks already use (``kernel``, ``validator``, ``view``). Only
-    the module name moved. The distribution is still ``pboot``, the console
-    script is still ``pboot`` (``pboot run``), the scope key is still
-    ``pboot``, and ``logging.getLogger("pboot")`` is untouched, so a deployed
-    app keeps its log names and its ``pip install pboot`` line. Inside the
+    the module name moved. The distribution is still ``pboot-web``, the console
+    script is still ``pboot-web`` (``pboot-web run``), the scope key is still
+    ``pboot-web``, and ``logging.getLogger("pboot-web")`` is untouched, so a deployed
+    app keeps its log names and its ``pip install pboot-web`` line. Inside the
     package the default ``import_name`` follows the module (it is what walks up
     from ``__main__`` to find templates and static files, and it would point at
     the wrong tree otherwise), and ``tools/flask2pboot.py`` now emits
     ``from core import`` so migrated projects import a package that exists.
     Application code has to change its imports — ``python -m core`` replaces
-    ``python -m pboot`` too — and docs/ and the examples are updated; 394 tests
+    ``python -m pboot-web`` too — and docs/ and the examples are updated; 394 tests
     pass, the request body and parameter snapshots are byte identical, and
     ``python -m core --help`` works.
 
@@ -513,7 +521,7 @@ Version 6.0.0
     slash redirects, HEAD, OPTIONS, an included router prefix and an unknown
     path — matching the previous build line for line.
 
--   Performance, nineteenth pass, on start-up time. ``import pboot`` used to
+-   Performance, nineteenth pass, on start-up time. ``import pboot-web`` used to
     load four things nothing needs before the first request. ``openapi.models``
     builds forty pydantic models the moment it is imported (157 ms of the
     profile, plus ``email_validator`` for ``EmailStr``); only four cheap names
@@ -526,7 +534,7 @@ Version 6.0.0
     and the documentation routes now. ``core.templating`` became a facade over
     ``core._internal.jinja`` so jinja2 (40 ms) is loaded on first use, with
     ``jinja_environment`` a lazy descriptor; ``jinja2`` is not in
-    ``sys.modules`` after ``import pboot`` any more. ``telemetry._api`` keeps
+    ``sys.modules`` after ``import pboot-web`` any more. ``telemetry._api`` keeps
     its OpenTelemetry annotations as strings and creates the context key on
     first use, ``NativeTelemetry`` is built on first request, and the CLI's
     ``click`` dependency is behind the package ``__getattr__``, as are
@@ -540,8 +548,8 @@ Version 6.0.0
     ``/redoc``, every security scheme, the template helpers and
     ``python -m core --help`` all checked by hand.
 
--   Templates now run on ``pboot-view`` (``from view import``), pboot's own fork of Jinja2, instead of
-    the third-party ``jinja2`` package. Jinja2 was the dependency pboot called
+-   Templates now run on ``pboot-view`` (``from view import``), pboot-web's own fork of Jinja2, instead of
+    the third-party ``jinja2`` package. Jinja2 was the dependency pboot-web called
     through five entry points and could not move without upstream; the fork is
     Jinja2 3.1.6 with the import package renamed to ``view``, upstream's
     test suite carried over (909 tests, all passing) and nothing else touched,
@@ -559,7 +567,7 @@ Version 6.0.0
     blocking ``jinja2`` at the import machinery and running the suite: 377
     tests pass with the module unimportable (the 14 skipped are the two Flask
     parity files, which need Flask). Template imports are still lazy —
-    ``pboot_view`` is not in ``sys.modules`` after ``import pboot``, and the
+    ``pboot_view`` is not in ``sys.modules`` after ``import pboot-web``, and the
     import cost is unchanged at 490 ms.
 
 -   Performance, twentieth pass, on the parts of a response that both the
@@ -629,7 +637,7 @@ Version 6.0.0
     upstream ``starlette`` and ``pydantic`` blocked in ``sys.meta_path`` 391
     pass (the three that need the real pydantic to build a control-case model
     skip), and the request body and parameter snapshots stay byte identical.
-    ``import pboot`` comes in at 248-320 ms.
+    ``import pboot-web`` comes in at 248-320 ms.
 
 -   Layout. The package now has one boundary instead of forty-three flat modules:
     the package root is the public surface, ``_internal/`` is everything else.
@@ -651,7 +659,7 @@ Version 6.0.0
     the old-to-new table live in ``docs/module-layout.md``. Import paths in the
     table are the only break, no behaviour changed: 391 tests green, the body and
     parameter snapshots byte identical, all 83 modules import cleanly, and
-    ``import pboot`` still costs the same 468–527 ms measured after the previous
+    ``import pboot-web`` still costs the same 468–527 ms measured after the previous
     pass.
 
 Version 4.3.2
@@ -829,7 +837,7 @@ Released 2026-12-03
 -   ``app.register_blueprint()`` accepts a FastAPI-style ``APIRouter``.
 
 -   The command line interface adds the current working directory to the
-    module search path, so ``pboot --app app run`` finds ``app.py`` in
+    module search path, so ``pboot-web --app app run`` finds ``app.py`` in
     the current directory.
 
 -   ``EventSourceResponse`` and ``ServerSentEvent`` are exported from the
@@ -911,11 +919,11 @@ Released 2026-12-02
 -   Fix the default logging handler, which was given the error stream
     function instead of the stream itself, so every log record failed.
 
--   Fix ``pboot run --reload``, which required the ``--app`` value to be
+-   Fix ``pboot-web run --reload``, which required the ``--app`` value to be
     given as ``module:attribute``. A plain module name is resolved
     automatically now, and application factories are supported.
 
--   Add ``pboot --version``.
+-   Add ``pboot-web --version``.
 
 -   Type check the Pboot specific code with mypy in strict mode, and keep
     the public API of Pboot 3.x importable from ``core.app``,
@@ -943,7 +951,7 @@ Released 2026-12-02
     ``await request.json()`` and ``await request.values()`` replace the
     synchronous attributes of Pboot 3.x.
 
--   The development server is uvicorn. ``pboot run`` accepts ``--host``,
+-   The development server is uvicorn. ``pboot-web run`` accepts ``--host``,
     ``--port``, ``--reload``, ``--workers`` and ``--root-path``.
 
 -   The test client is backed by Starlette's ``TestClient`` and keeps the

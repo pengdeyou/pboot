@@ -1,23 +1,23 @@
 # 命令行
 
-安装后可以使用 `pboot` 命令。
+安装后可以使用 `pboot-web` 命令。
 
 ```console
-$ pboot --help
+$ pboot-web --help
 ```
 
 ## 指定应用
 
 ```console
-$ pboot --app myapp run
-$ pboot --app "myapp.app:app" run
+$ pboot-web --app myapp run
+$ pboot-web --app "myapp.app:app" run
 ```
 
 也可以用环境变量：
 
 ```console
 $ export PBOOT_APP=myapp.app
-$ pboot run
+$ pboot-web run
 ```
 
 `--app` 支持三种写法：
@@ -29,12 +29,12 @@ $ pboot run
 | `myapp:create_app` | 模块 `myapp` 里的工厂函数 |
 
 当前工作目录会自动加入模块搜索路径，所以在项目根目录里直接写
-`pboot --app app run` 就能加载同目录下的 `app.py`。
+`pboot-web --app app run` 就能加载同目录下的 `app.py`。
 
 ## run
 
 ```console
-$ pboot run --host 0.0.0.0 --port 8000 --reload
+$ pboot-web run --host 0.0.0.0 --port 8000 --reload
 ```
 
 | 参数 | 说明 |
@@ -54,8 +54,8 @@ $ pboot run --host 0.0.0.0 --port 8000 --reload
 granian 会退回 uvicorn：
 
 ```console
-$ pip install "pboot[rsgi]"      # granian
-$ pboot run --interface asgi     # granian ASGI，没装 granian 时用 uvicorn
+$ pip install "pboot-web[rsgi]"      # granian
+$ pboot-web run --interface asgi     # granian ASGI，没装 granian 时用 uvicorn
 ```
 
 `--reload` 和多进程都要按名字重新导入应用，所以 `--app` 要写成可导入的形式。
@@ -65,7 +65,7 @@ $ pboot run --interface asgi     # granian ASGI，没装 granian 时用 uvicorn
 列出所有注册的路由：
 
 ```console
-$ pboot routes
+$ pboot-web routes
 GET  /api/items/{item_id}   api.item
 GET  /hello/{name}           hello
 GET  /openapi.json           openapi
@@ -79,7 +79,7 @@ GET  /docs                   swagger_ui_html
 在应用上下文里启动交互式 shell：
 
 ```console
-$ pboot shell
+$ pboot-web shell
 Python 3.13.0 on darwin
 App: myapp
 >>> current_app
@@ -94,22 +94,22 @@ App: myapp
 @app.cli.command()
 def seed():
     """填充数据库。"""
-    from pboot import current_app
+    from pboot_web import current_app
 
     click.echo(f"seeding {current_app.name}")
 ```
 
 ```console
-$ pboot seed
+$ pboot-web seed
 seeding myapp
 ```
 
-命令会自动在应用上下文里执行。自定义命令也会出现在 `pboot --help` 里。
+命令会自动在应用上下文里执行。自定义命令也会出现在 `pboot-web --help` 里。
 
 ## 调试模式
 
 ```console
-$ pboot --debug run
+$ pboot-web --debug run
 ```
 
 或者设置环境变量：

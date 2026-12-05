@@ -2,7 +2,7 @@ import pytest
 
 
 def test_request_started_and_finished(app, client):
-    from pboot.core.signals import request_finished, request_started
+    from pboot_web.core.signals import request_finished, request_started
 
     started = []
     finished = []
@@ -27,7 +27,7 @@ def test_request_started_and_finished(app, client):
 
 
 def test_got_request_exception(app, client):
-    from pboot.core.signals import got_request_exception
+    from pboot_web.core.signals import got_request_exception
 
     errors = []
 
@@ -51,7 +51,7 @@ def test_got_request_exception(app, client):
 
 
 def test_appcontext_signals(app):
-    from pboot.core.signals import appcontext_popped, appcontext_pushed
+    from pboot_web.core.signals import appcontext_popped, appcontext_pushed
 
     events = []
 
@@ -75,8 +75,8 @@ def test_appcontext_signals(app):
 
 
 def test_template_rendered_signal(templated_app, client):
-    from pboot import render_template
-    from pboot.core.signals import template_rendered
+    from pboot_web import render_template
+    from pboot_web.core.signals import template_rendered
 
     rendered = []
 
@@ -99,7 +99,7 @@ def test_template_rendered_signal(templated_app, client):
 
 
 def test_signal_exists():
-    from pboot import signals
+    from pboot_web import signals
 
     for name in (
         "template_rendered",

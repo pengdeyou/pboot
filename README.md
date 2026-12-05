@@ -8,7 +8,7 @@
 在保留 Flask 风格易用 API 的同时，获得异步运行时、类型驱动校验与自动 OpenAPI 文档。
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__)
 
@@ -19,7 +19,7 @@ async def hello():
 ```
 
 ```console
-$ pboot run
+$ pboot-web run
   * Running on http://127.0.0.1:8000/ (Press CTRL+C to quit)
 ```
 
@@ -35,13 +35,13 @@ $ pboot run
 ## 安装
 
 ```console
-$ pip install -U pboot
+$ pip install -U pboot-web
 ```
 
 开发安装（含 uvicorn、httpx）：
 
 ```console
-$ pip install -U "pboot[standard]"
+$ pip install -U "pboot-web[standard]"
 ```
 
 ## 核心概念
@@ -51,8 +51,8 @@ $ pip install -U "pboot[standard]"
 FastAPI 风格（类型驱动 + 自动文档）：
 
 ```python
-from pboot import Pboot
-from pboot.core.params import Query
+from pboot_web import Pboot
+from pboot_web.core.params import Query
 
 app = Pboot(__name__)
 
@@ -73,7 +73,7 @@ async def show_user(user_id: int):
 ### 蓝图
 
 ```python
-from pboot import Blueprint
+from pboot_web import Blueprint
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -91,7 +91,7 @@ async def hello(name):
 ### 模板
 
 ```python
-from pboot import render_template
+from pboot_web import render_template
 
 
 @app.get("/hello/{name}")
@@ -108,16 +108,16 @@ app.config["SECRET_KEY"] = "your-secret"
 ## 命令行
 
 ```console
-$ pboot --help
-$ pboot run --port 8080
-$ pboot routes
-$ pboot shell
+$ pboot-web --help
+$ pboot-web run --port 8080
+$ pboot-web routes
+$ pboot-web shell
 ```
 
 ## 测试
 
 ```python
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(__name__)
 
@@ -146,7 +146,7 @@ def test_index():
 | [blog](examples/blog/app.py) | 完整应用：蓝图、登录、表单上传、静态文件、SSE、WebSocket、JSON 接口 |
 
 ```console
-$ pboot --app examples.blog.app:app run --port 8000
+$ pboot-web --app examples.blog.app:app run --port 8000
 ```
 
 ## 从 Flask 迁移
@@ -190,7 +190,7 @@ $ uv run --group docs mkdocs serve
 | [上下文与会话](docs/context-and-sessions.md) | 上下文、`g`、`session`、闪存、信号 |
 | [模板](docs/templates.md) | Jinja 模板与过滤器 |
 | [蓝图](docs/blueprints.md) | 蓝图与嵌套蓝图 |
-| [命令行](docs/cli.md) | `pboot run / routes / shell` |
+| [命令行](docs/cli.md) | `pboot-web run / routes / shell` |
 | [测试](docs/testing.md) | 测试客户端与 pytest 集成 |
 | [部署](docs/deployment.md) | uvicorn、多进程、代理、配置 |
 | [安全](docs/security.md) | 密钥、Cookie、请求体限制、文件下载 |

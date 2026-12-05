@@ -7,7 +7,7 @@
 在仓库根目录执行：
 
 ```console
-$ pboot --app examples.blog.app:app run --port 8000
+$ pboot-web --app examples.blog.app:app run --port 8000
 ```
 
 然后打开 <http://127.0.0.1:8000/blog/>。

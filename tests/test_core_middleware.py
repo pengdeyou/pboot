@@ -11,10 +11,10 @@ import asyncio
 
 import pytest
 
-from pboot import Pboot
-from pboot.core.exceptions import HTTPException
-from pboot.core.requests import Request
-from pboot.core.testclient import TestClient
+from pboot_web import Pboot
+from pboot_web.core.exceptions import HTTPException
+from pboot_web.core.requests import Request
+from pboot_web.core.testclient import TestClient
 
 
 class _RaiseOnPath:
@@ -50,7 +50,7 @@ def app():
 
     @app.exception_handler(KeyError)
     async def key_error(request, exc):
-        from pboot.core.responses import JSONResponse
+        from pboot_web.core.responses import JSONResponse
 
         return JSONResponse({"handled": type(exc).__name__}, status_code=418)
 
@@ -105,8 +105,8 @@ def test_exception_handlers_are_published_on_the_scope():
 
 def test_middleware_stack_is_two_layers_thick():
     """内置中间件从四层压到两层：外 ServerError+遥测，内 Exception+ExitStack。"""
-    from pboot.core.middleware.errors import ServerErrorTelemetryMiddleware
-    from pboot.core.middleware.exceptions import ExceptionExitStackMiddleware
+    from pboot_web.core.middleware.errors import ServerErrorTelemetryMiddleware
+    from pboot_web.core.middleware.exceptions import ExceptionExitStackMiddleware
 
     app = Pboot(flask_context=False)
     app.add_middleware(_RaiseOnPath)
@@ -128,7 +128,7 @@ def test_middleware_stack_is_two_layers_thick():
 
 def test_flask_context_off_strips_the_compat_wrapper():
     """ctx 关闭时该路由的兼容层包装器被整个摘掉（幂等）。"""
-    from pboot.core._internal.flask_compat import PbootAPIRoute
+    from pboot_web.core._internal.flask_compat import PbootAPIRoute
 
     app = Pboot(flask_context=False)
 
@@ -148,7 +148,7 @@ def test_flask_context_off_strips_the_compat_wrapper():
 
 def test_flask_context_on_keeps_the_compat_wrapper():
     """ctx 打开时包装器必须留着，否则 Flask 钩子就不跑了。"""
-    from pboot.core._internal.flask_compat import PbootAPIRoute
+    from pboot_web.core._internal.flask_compat import PbootAPIRoute
 
     app = Pboot(flask_context=True)
     calls = []
@@ -171,7 +171,7 @@ def test_flask_context_on_keeps_the_compat_wrapper():
 
 def test_operation_for_skips_the_otel_lookup_without_telemetry(monkeypatch):
     """没有遥测时不该去查 OTel 上下文（那是每请求一次 contextvars 查询）。"""
-    from pboot.core.telemetry import _api
+    from pboot_web.core.telemetry import _api
 
     calls = []
     monkeypatch.setattr(

@@ -1,14 +1,14 @@
 # 代码结构
 
-Pboot 的源码只有两类东西：**公开面** 和 **内部实现**。公开面就是 `pboot` 包的
-`__init__.py`（`from pboot import Pboot`），内部实现都在 `pboot.core` 里；
-`pboot.kernel`、`pboot.validator`、`pboot.view` 是三个独立发行的自研组件。
+Pboot 的源码只有两类东西：**公开面** 和 **内部实现**。公开面就是 `pboot-web` 包的
+`__init__.py`（`from pboot-web import Pboot`），内部实现都在 `pboot_web.core` 里；
+`pboot_web.kernel`、`pboot_web.validator`、`pboot_web.view` 是三个独立发行的自研组件。
 
 ```
 src/pboot/core/
-├── __init__.py          # 框架本体的名字出口（对外由 pboot/__init__.py 再导出）
+├── __init__.py          # 框架本体的名字出口（对外由 pboot-web/__init__.py 再导出）
 ├── app.py               # Pboot 应用对象（Flask 的 flask.app 对位）
-├── cli.py               # 命令行（pboot.core.cli）
+├── cli.py               # 命令行（pboot_web.core.cli）
 ├── exceptions.py routing.py params.py param_functions.py
 ├── requests.py responses.py datastructures.py websockets.py sse.py
 ├── staticfiles.py testclient.py testing.py encoders.py types.py typing.py
@@ -22,9 +22,9 @@ src/pboot/core/
 ## 三条规则
 
 **一、根目录的文件名就是导入契约。** 根目录每一个模块都对应一个别人认识的名字：
-要么与 Flask 对位（`pboot.core.config`、`pboot.core.globals`、`pboot.core.blueprints`、
-`pboot.core.sessions`…），要么与 FastAPI/Starlette 对位（`pboot.core.routing`、
-`pboot.core.responses`、`pboot.core.datastructures`…）。两者都是给用户写的代码用，
+要么与 Flask 对位（`pboot_web.core.config`、`pboot_web.core.globals`、`pboot_web.core.blueprints`、
+`pboot_web.core.sessions`…），要么与 FastAPI/Starlette 对位（`pboot_web.core.routing`、
+`pboot_web.core.responses`、`pboot_web.core.datastructures`…）。两者都是给用户写的代码用，
 所以它们留在根目录，且不轻易改名。
 
 **二、`_internal/` 里的东西随时可变。** 引擎实现（`applications`、`flask_compat`、
@@ -34,7 +34,7 @@ src/pboot/core/
 任何小版本里调整，不构成兼容承诺。
 
 **三、跨层只用绝对导入。** 从 `_internal/` 往外引用一律写
-`from pboot.core.routing import …`，不写相对路径，读代码时不用数点。
+`from pboot_web.core.routing import …`，不写相对路径，读代码时不用数点。
 
 ## 什么时候该放哪
 
@@ -57,23 +57,23 @@ src/pboot/core/
 
 | 旧路径 | 新路径 |
 | --- | --- |
-| `pboot.core.applications` | `pboot.core._internal.applications` |
-| `pboot.core.compat` | `pboot.core._internal.flask_compat` |
-| `pboot.core.utils` | `pboot.core._internal.utils` |
-| `pboot.core.exception_handlers` | `pboot.core._internal.exception_handlers` |
-| `pboot.core.logger` | `pboot.core._internal.logger` |
-| `pboot.core._datastructures` | `pboot.core._internal.structures` |
-| `pboot.core._local` | `pboot.core._internal.local` |
-| `pboot.core._import` | `pboot.core._internal.importer` |
-| `pboot.core._version` | `pboot.core._internal.version` |
-| `pboot.core._body_limit` | `pboot.core._internal.body_limit` |
-| `pboot.core._form_limits` | `pboot.core._internal.form_limits` |
-| `pboot.core._templating_impl` | `pboot.core._internal.jinja` |
-| `pboot.core.sansio.*` | `pboot.core._internal.sansio.*` |
+| `pboot_web.core.applications` | `pboot_web.core._internal.applications` |
+| `pboot_web.core.compat` | `pboot_web.core._internal.flask_compat` |
+| `pboot_web.core.utils` | `pboot_web.core._internal.utils` |
+| `pboot_web.core.exception_handlers` | `pboot_web.core._internal.exception_handlers` |
+| `pboot_web.core.logger` | `pboot_web.core._internal.logger` |
+| `pboot_web.core._datastructures` | `pboot_web.core._internal.structures` |
+| `pboot_web.core._local` | `pboot_web.core._internal.local` |
+| `pboot_web.core._import` | `pboot_web.core._internal.importer` |
+| `pboot_web.core._version` | `pboot_web.core._internal.version` |
+| `pboot_web.core._body_limit` | `pboot_web.core._internal.body_limit` |
+| `pboot_web.core._form_limits` | `pboot_web.core._internal.form_limits` |
+| `pboot_web.core._templating_impl` | `pboot_web.core._internal.jinja` |
+| `pboot_web.core.sansio.*` | `pboot_web.core._internal.sansio.*` |
 
 两条建议：
 
-- 这些路径本来就不是给人用的。真正需要的东西基本都在 `from pboot import …` 里，
+- 这些路径本来就不是给人用的。真正需要的东西基本都在 `from pboot-web import …` 里，
   先查 `core/__init__.py` 有没有导出，能用就别引模块。
-- 迁移时直接全局搜索 `from pboot.core.` 和 `import core.`，命中上表的就替换；
+- 迁移时直接全局搜索 `from pboot_web.core.` 和 `import core.`，命中上表的就替换；
   没命中的说明是公开路径，不用动。

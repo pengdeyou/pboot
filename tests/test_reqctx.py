@@ -2,8 +2,8 @@
 
 import pytest
 
-from pboot import has_app_context, has_request_context
-from pboot.core.globals import request
+from pboot_web import has_app_context, has_request_context
+from pboot_web.core.globals import request
 
 
 def test_request_context_proxy(app, client):
@@ -98,14 +98,14 @@ def test_request_context_manually(app):
 def test_g_is_request_scoped(app, client):
     @app.route("/set")
     async def set_value():
-        from pboot import g
+        from pboot_web import g
 
         g.value = "one"
         return "ok"
 
     @app.route("/get")
     async def get_value():
-        from pboot import g
+        from pboot_web import g
 
         return getattr(g, "value", "missing")
 
@@ -114,14 +114,14 @@ def test_g_is_request_scoped(app, client):
 
 
 def test_after_this_request_requires_context(app):
-    from pboot import after_this_request
+    from pboot_web import after_this_request
 
     with pytest.raises(RuntimeError):
         after_this_request(lambda response: response)
 
 
 def test_copy_current_request_context(app, client):
-    from pboot import copy_current_request_context
+    from pboot_web import copy_current_request_context
 
     seen = {}
 

@@ -9,10 +9,10 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from pboot.validator import BaseModel, Field
+from pboot_web.validator import BaseModel, Field
 
-from pboot import APIRouter, Depends, Header, HTTPException, Query, WebSocket
-from pboot.core.sse import EventSourceResponse, ServerSentEvent
+from pboot_web import APIRouter, Depends, Header, HTTPException, Query, WebSocket
+from pboot_web.core.sse import EventSourceResponse, ServerSentEvent
 
 from .store import Store, verify_password
 from .views import get_store

@@ -65,7 +65,7 @@ async def read_item(item_id: int):
 ```python
 from typing import Annotated
 
-from pboot import Query
+from pboot_web import Query
 
 
 @app.get("/search")
@@ -104,7 +104,7 @@ async def create_item(item: Item):
 表单与文件上传：
 
 ```python
-from pboot import File, Form, UploadFile
+from pboot_web import File, Form, UploadFile
 
 
 @app.post("/upload")
@@ -115,7 +115,7 @@ async def upload(name: str = Form(...), file: UploadFile = File(...)):
 ## 依赖注入
 
 ```python
-from pboot import Depends
+from pboot_web import Depends
 
 
 async def current_user() -> str:
@@ -162,7 +162,7 @@ async def create():
 ### 手动构造响应
 
 ```python
-from pboot import Response
+from pboot_web import Response
 
 
 @app.get("/raw")
@@ -188,7 +188,7 @@ async def read():
 ## 异常
 
 ```python
-from pboot import HTTPException
+from pboot_web import HTTPException
 
 
 @app.get("/missing")
@@ -199,7 +199,7 @@ async def missing():
 也可以用 Flask 风格的 `abort`：
 
 ```python
-from pboot import abort
+from pboot_web import abort
 
 
 @app.get("/missing")
@@ -223,7 +223,7 @@ async def value_error(exc):
 ## 后台任务
 
 ```python
-from pboot import BackgroundTasks
+from pboot_web import BackgroundTasks
 
 
 @app.post("/send")
@@ -243,7 +243,7 @@ async def read_item(item_id: int):
 ```
 
 ```python
-from pboot import url_for
+from pboot_web import url_for
 
 url_for("item", item_id=3)   # "/items/3"
 ```
@@ -253,7 +253,7 @@ url_for("item", item_id=3)   # "/items/3"
 ## WebSocket
 
 ```python
-from pboot import WebSocket
+from pboot_web import WebSocket
 
 
 @app.websocket("/ws")

@@ -1,7 +1,7 @@
 # 升级到 Pboot 6.0
 
-6.0 改的是**包的归属**，不是 API：框架本体和三个自研 fork 全部收进 `pboot`
-命名空间。业务代码里的 `from pboot import Pboot` 一行都不用改 —— 6.0 的公开入口
+6.0 改的是**包的归属**，不是 API：框架本体和三个自研 fork 全部收进 `pboot-web`
+命名空间。业务代码里的 `from pboot-web import Pboot` 一行都不用改 —— 6.0 的公开入口
 和 4.x 完全一致。
 
 需要动的只有直接引用内部模块的地方，以及另外三个发行版的导入。
@@ -10,42 +10,42 @@
 
 | 用途 | 导入 | 发行版 |
 | --- | --- | --- |
-| 框架本体 + 公开 API | `from pboot import Pboot` | `pboot>=6.0.0` |
-| 框架内部实现 | `from pboot.core import ...` | 同上 |
-| ASGI 层 | `from pboot.kernel import Request` | `pboot-kernel>=2.0.0` |
-| 校验 | `from pboot.validator import BaseModel` | `pboot-validator>=2.0.0` |
-| 模板引擎 | `from pboot.view import Environment` | `pboot-view>=4.0.0` |
+| 框架本体 + 公开 API | `from pboot-web import Pboot` | `pboot-web>=6.0.0` |
+| 框架内部实现 | `from pboot_web.core import ...` | 同上 |
+| ASGI 层 | `from pboot_web.kernel import Request` | `pboot-kernel>=2.0.0` |
+| 校验 | `from pboot_web.validator import BaseModel` | `pboot-validator>=2.0.0` |
+| 模板引擎 | `from pboot_web.view import Environment` | `pboot-view>=4.0.0` |
 
 为什么收：`core`、`kernel`、`validator`、`view` 是四个极通用的顶层名，其中三个
 在 PyPI 上已经有人占用，而且任何一个都可能被函数里的同名局部变量遮蔽。收进
-`pboot.*` 之后，导入即说明归属，也不会再撞名。
+`pboot_web.*` 之后，导入即说明归属，也不会再撞名。
 
 ## 要改的三类地方
 
-**1. 直接引用了框架内部模块。** 这些模块现在统一多一层 `core`：`pboot.globals`
-变成 `pboot.core.globals`，`pboot.routing` 变成 `pboot.core.routing`，依此类推。
+**1. 直接引用了框架内部模块。** 这些模块现在统一多一层 `core`：`pboot_web.globals`
+变成 `pboot_web.core.globals`，`pboot_web.routing` 变成 `pboot_web.core.routing`，依此类推。
 
-正常业务代码只碰公开 API，这一步通常一次都不用做。`pboot.g`、`pboot.request`、
-`pboot.jsonify`、`pboot.render_template` 这些仍然在 `pboot` 顶层。
+正常业务代码只碰公开 API，这一步通常一次都不用做。`pboot_web.g`、`pboot_web.request`、
+`pboot_web.jsonify`、`pboot_web.render_template` 这些仍然在 `pboot-web` 顶层。
 
-**2. 用了 Pydantic 建的模型。** 必须改成 `from pboot.validator import BaseModel`：
+**2. 用了 Pydantic 建的模型。** 必须改成 `from pboot_web.validator import BaseModel`：
 
-- 真 pydantic 建的模型不继承 `pboot.validator.BaseModel`，也没有 core schema 钩子，
+- 真 pydantic 建的模型不继承 `pboot_web.validator.BaseModel`，也没有 core schema 钩子，
   框架判断不出它是模型，会把它当成标量、提升成 query 参数，于是一个正常的 JSON
   `POST` 返回 `422 {"loc": ["query", "item"], "type": "missing"}`。
 - 这个坑会在注册路由时就报 `ForeignModelError`，并提示改成
-  `from pboot.validator import BaseModel`，不会静默出错。
+  `from pboot_web.validator import BaseModel`，不会静默出错。
 
-**3. 手写过 ASGI 中间件或自定义 Jinja 环境。** `from starlette` → `from pboot.kernel`，
-`from jinja2` → `from pboot.view`。四个 `scope` 键仍保留 `starlette.` 前缀
+**3. 手写过 ASGI 中间件或自定义 Jinja 环境。** `from starlette` → `from pboot_web.kernel`，
+`from jinja2` → `from pboot_web.view`。四个 `scope` 键仍保留 `starlette.` 前缀
 （`starlette.exception_handlers`、`starlette.max_body_size`、
 `starlette._body_limit_responder`、`starlette.opentelemetry`），因为第三方中间件
 按这些键读写，不要跟着改。
 
 ## 命令行
 
-`pboot run`、`pboot routes`、`pboot shell` 都没变。`python -m pboot` 可用，
-它等价于 `python -m pboot.core`。
+`pboot-web run`、`pboot-web routes`、`pboot-web shell` 都没变。`python -m pboot-web` 可用，
+它等价于 `python -m pboot_web.core`。
 
 ## 依赖清单
 
@@ -64,9 +64,9 @@
 ## 升级后自检
 
 ```console
-$ python -c "import pboot, pboot.kernel, pboot.validator, pboot.view; print(pboot.__version__)"
-$ pboot routes
-$ python -m pboot --help
+$ python -c "import pboot-web, pboot_web.kernel, pboot_web.validator, pboot_web.view; print(pboot_web.__version__)"
+$ pboot-web routes
+$ python -m pboot-web --help
 ```
 
 再跑一遍自己的测试，重点看三处：带 JSON 体的 `POST`（验第 2 条）、用到模板的页面

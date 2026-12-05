@@ -1,4 +1,4 @@
-from pboot import Blueprint
+from pboot_web import Blueprint
 
 
 def test_blueprint_route(app, client):
@@ -69,7 +69,7 @@ def test_blueprint_hooks(app, client):
 
     @bp.before_request
     async def before():
-        from pboot import g
+        from pboot_web import g
 
         g.bp = True
 
@@ -80,7 +80,7 @@ def test_blueprint_hooks(app, client):
 
     @bp.route("/hello")
     async def hello():
-        from pboot import g
+        from pboot_web import g
 
         assert g.bp is True
         return "hello"
@@ -104,7 +104,7 @@ def test_blueprint_context_processor(app, client):
 
     @bp.route("/hello")
     async def hello():
-        from pboot import current_app
+        from pboot_web import current_app
 
         context = current_app.update_template_context({})
         assert context["injected"] == "value"
@@ -124,7 +124,7 @@ def test_blueprint_error_handler(app, client):
 
     @bp.route("/missing")
     async def missing():
-        from pboot import abort
+        from pboot_web import abort
 
         abort(404)
 
@@ -232,7 +232,7 @@ def test_blueprint_url_for_flask_style(app):
 
 
 def test_register_blueprint_accepts_api_router(app, client):
-    from pboot import APIRouter
+    from pboot_web import APIRouter
 
     router = APIRouter(prefix="/api")
 
@@ -250,7 +250,7 @@ def test_register_blueprint_accepts_api_router(app, client):
 
 def test_blueprint_static_folder(app, client, tmp_dir):
     """蓝图带静态目录时，会挂到 {url_prefix}/{static_url_path}/<filename>。"""
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     static_dir = tmp_dir / "assets"
     static_dir.mkdir()
@@ -275,7 +275,7 @@ def test_before_request_runs_for_fastapi_style_blueprint_routes(app, client):
 
     否则应用级的鉴权钩子会被绕过。
     """
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     calls = []
 
@@ -306,7 +306,7 @@ def test_before_request_runs_for_fastapi_style_blueprint_routes(app, client):
 
 def test_blueprint_before_request_runs_for_fastapi_style_routes(app, client):
     """蓝图自己的钩子对 FastAPI 风格路由同样生效。"""
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     calls = []
 
@@ -329,7 +329,7 @@ def test_blueprint_before_request_runs_for_fastapi_style_routes(app, client):
 
 def test_before_request_can_block_fastapi_style_routes(app, client):
     """before_request 返回响应时可以短路请求。"""
-    from pboot import Blueprint, Response
+    from pboot_web import Blueprint, Response
 
     bp = Blueprint("api", __name__, url_prefix="/api")
 

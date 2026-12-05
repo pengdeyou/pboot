@@ -101,7 +101,7 @@ def test_query_parameters(app, client):
 
     from typing import Annotated
 
-    from pboot import Query
+    from pboot_web import Query
 
     @app.get("/search")
     async def search(q: Annotated[str, Query(max_length=50)] = "", page: int = 1):
@@ -113,9 +113,9 @@ def test_query_parameters(app, client):
 def test_request_body_and_form(app, client):
     """docs/routing.md 的请求体与表单。"""
 
-    from pboot.validator import BaseModel
+    from pboot_web.validator import BaseModel
 
-    from pboot import File, Form, UploadFile
+    from pboot_web import File, Form, UploadFile
 
     class Item(BaseModel):
         name: str
@@ -140,7 +140,7 @@ def test_request_body_and_form(app, client):
 def test_dependency_injection(app, client):
     """docs/routing.md 的依赖注入。"""
 
-    from pboot import Depends
+    from pboot_web import Depends
 
     async def token():
         return "secret"
@@ -168,7 +168,7 @@ def test_flask_style_view_receives_request(app, client):
 def test_response_model_filters_fields(app, client):
     """docs/routing.md 的响应模型。"""
 
-    from pboot.validator import BaseModel
+    from pboot_web.validator import BaseModel
 
     class Out(BaseModel):
         id: int
@@ -184,7 +184,7 @@ def test_response_model_filters_fields(app, client):
 def test_http_exception_and_abort(app, client):
     """docs/routing.md 的异常。"""
 
-    from pboot import HTTPException, abort
+    from pboot_web import HTTPException, abort
 
     @app.get("/a")
     async def a():
@@ -220,7 +220,7 @@ def test_error_handlers(app, client):
 def test_background_tasks(app, client):
     """docs/routing.md 的后台任务。"""
 
-    from pboot import BackgroundTasks
+    from pboot_web import BackgroundTasks
 
     done = []
 
@@ -236,7 +236,7 @@ def test_background_tasks(app, client):
 def test_url_for_named_route(app):
     """docs/routing.md 的反向查找。"""
 
-    from pboot import url_for
+    from pboot_web import url_for
 
     @app.get("/items/{item_id}", name="item")
     async def read_item(item_id: int): ...
@@ -248,7 +248,7 @@ def test_url_for_named_route(app):
 def test_websocket_route(app):
     """docs/routing.md 的 WebSocket。"""
 
-    from pboot import WebSocket
+    from pboot_web import WebSocket
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket):
@@ -263,7 +263,7 @@ def test_websocket_route(app):
 def test_context_and_session(app, client):
     """docs/context-and-sessions.md"""
 
-    from pboot import current_app, g, has_app_context, session
+    from pboot_web import current_app, g, has_app_context, session
 
     @app.before_request
     async def load_user():
@@ -289,7 +289,7 @@ def test_context_and_session(app, client):
 def test_flash_messages(app, client):
     """docs/context-and-sessions.md 的闪存消息。"""
 
-    from pboot import flash, get_flashed_messages
+    from pboot_web import flash, get_flashed_messages
 
     @app.route("/submit", methods=["POST"])
     async def submit():
@@ -329,7 +329,7 @@ def test_request_hooks(app, client):
 def test_after_this_request(app, client):
     """docs/context-and-sessions.md 的单请求响应修改。"""
 
-    from pboot import after_this_request
+    from pboot_web import after_this_request
 
     @app.route("/")
     async def index():
@@ -345,7 +345,7 @@ def test_after_this_request(app, client):
 def test_signals(app, client):
     """docs/context-and-sessions.md 的信号。"""
 
-    from pboot.core.signals import request_finished, request_started
+    from pboot_web.core.signals import request_finished, request_started
 
     events = []
 
@@ -370,7 +370,7 @@ def test_signals(app, client):
 def test_template_examples(templated_app, client):
     """docs/templates.md"""
 
-    from pboot import render_template, render_template_string
+    from pboot_web import render_template, render_template_string
 
     @templated_app.context_processor
     def inject():
@@ -400,7 +400,7 @@ def test_template_examples(templated_app, client):
 def test_blueprint_examples(app, client):
     """docs/blueprints.md"""
 
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     parent = Blueprint("parent", __name__, url_prefix="/parent")
     child = Blueprint("child", __name__, url_prefix="/child")
@@ -419,7 +419,7 @@ def test_blueprint_examples(app, client):
     assert client.get("/parent/child/items").json() == {"ok": True}
     assert client.get("/parent/child/hello/pboot").data == b"Hello pboot"
 
-    from pboot import url_for
+    from pboot_web import url_for
 
     with app.test_request_context():
         assert url_for("parent.child.items") == "/parent/child/items"
@@ -428,7 +428,7 @@ def test_blueprint_examples(app, client):
 def test_blueprint_app_hooks(app, client):
     """docs/blueprints.md 的应用级蓝图钩子。"""
 
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     bp = Blueprint("bp", __name__)
 
@@ -448,20 +448,20 @@ def test_blueprint_app_hooks(app, client):
 def test_cli_examples(tmp_dir, monkeypatch):
     """docs/cli.md 的自定义命令。"""
 
-    from pboot.cli import main as cli
-    from pboot.cli.testing import CliRunner
+    from pboot_web.cli import main as cli
+    from pboot_web.cli.testing import CliRunner
 
     module_dir = tmp_dir / "clicmd_docs"
     if not module_dir.exists():
         module_dir.mkdir()
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
-        "from pboot import Pboot\n\n"
+        "from pboot_web import Pboot\n\n"
         "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.cli.command()\n"
         "def seed():\n"
         '    """填充数据库。"""\n'
-        "    from pboot import current_app\n"
+        "    from pboot_web import current_app\n"
         "    print(f'seeding {current_app.name}')\n",
         encoding="utf-8",
     )
@@ -477,7 +477,7 @@ def test_cli_examples(tmp_dir, monkeypatch):
 def test_testing_examples(app, client):
     """docs/testing.md"""
 
-    from pboot import Depends
+    from pboot_web import Depends
 
     async def current_user():
         return "real"
@@ -499,7 +499,7 @@ def test_session_transaction_example(app, client):
 
     @app.route("/me")
     async def me():
-        from pboot import session
+        from pboot_web import session
 
         return {"user": session.get("user")}
 
@@ -606,7 +606,7 @@ def test_reference_flask_compat_surface(app):
 def test_reference_blueprint_surface(app):
     """docs/reference.md 里列出的蓝图兼容 API 都要在。"""
 
-    from pboot import Blueprint
+    from pboot_web import Blueprint
 
     bp = Blueprint("bp", __name__)
 
@@ -661,7 +661,7 @@ def test_reference_blueprint_surface(app):
 
 def test_sse_example(app, client):
     """docs/reference.md 的 SSE 与 WebSocket 示例。"""
-    from pboot import EventSourceResponse, ServerSentEvent
+    from pboot_web import EventSourceResponse, ServerSentEvent
 
     @app.get("/events", response_class=EventSourceResponse)
     async def events():
@@ -675,7 +675,7 @@ def test_sse_example(app, client):
 
 def test_template_and_static_folder_arguments(tmp_dir):
     """docs/migration-from-flask.md 的构造参数示例。"""
-    from pboot import Pboot
+    from pboot_web import Pboot
 
     (tmp_dir / "templates").mkdir()
     (tmp_dir / "templates" / "hi.html").write_text("hi {{ name }}", encoding="utf-8")
@@ -696,7 +696,7 @@ def test_template_and_static_folder_arguments(tmp_dir):
 
 def test_register_blueprint_with_api_router(app, client):
     """docs/reference.md 的 register_blueprint 接受 APIRouter。"""
-    from pboot import APIRouter
+    from pboot_web import APIRouter
 
     router = APIRouter(prefix="/api")
 
@@ -711,9 +711,9 @@ def test_register_blueprint_with_api_router(app, client):
 
 def test_upgrade_from_fastapi_minimal(app, client):
     """docs/upgrade-from-fastapi.md 的最小迁移示例。"""
-    from pboot.validator import BaseModel
+    from pboot_web.validator import BaseModel
 
-    from pboot import Depends, HTTPException, Pboot
+    from pboot_web import Depends, HTTPException, Pboot
 
     class Order(BaseModel):
         id: int
@@ -743,8 +743,8 @@ def test_upgrade_from_fastapi_minimal(app, client):
 
 def test_upgrade_from_fastapi_redirect_codes(app, client):
     """docs/upgrade-from-fastapi.md 的重定向差异。"""
-    from pboot import redirect
-    from pboot.core.responses import RedirectResponse
+    from pboot_web import redirect
+    from pboot_web.core.responses import RedirectResponse
 
     @app.get("/old")
     async def old():
@@ -784,7 +784,7 @@ def test_upgrade_from_fastapi_test_client_redirects(app, client):
 
     @app.get("/login")
     async def login():
-        from pboot import redirect
+        from pboot_web import redirect
 
         return redirect("/target")
 
@@ -803,7 +803,7 @@ def test_upgrade_from_fastapi_lifespan():
     """docs/upgrade-from-fastapi.md 的 lifespan 写法。"""
     from contextlib import asynccontextmanager
 
-    from pboot import Pboot
+    from pboot_web import Pboot
 
     events = []
 
@@ -838,7 +838,7 @@ def test_upgrade_from_fastapi_add_event_handler(app, client):
 
 def test_upgrade_from_fastapi_static_folder(tmp_dir):
     """docs/upgrade-from-fastapi.md：static 目录自动挂载。"""
-    from pboot import Pboot
+    from pboot_web import Pboot
 
     static = tmp_dir / "static"
     static.mkdir()
@@ -854,8 +854,8 @@ def test_upgrade_from_fastapi_static_folder(tmp_dir):
 
 def test_upgrade_from_fastapi_static_conflict(tmp_dir):
     """docs/upgrade-from-fastapi.md：自动挂载会盖住同路径的自定义挂载。"""
-    from pboot import Pboot
-    from pboot.core.staticfiles import StaticFiles
+    from pboot_web import Pboot
+    from pboot_web.core.staticfiles import StaticFiles
 
     static = tmp_dir / "static"
     static.mkdir()
@@ -876,8 +876,8 @@ def test_upgrade_from_fastapi_static_conflict(tmp_dir):
 
 def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
     """docs/upgrade-from-fastapi.md：static_folder=None 关闭自动挂载。"""
-    from pboot import Pboot
-    from pboot.core.staticfiles import StaticFiles
+    from pboot_web import Pboot
+    from pboot_web.core.staticfiles import StaticFiles
 
     other = tmp_dir / "other"
     other.mkdir()
@@ -896,7 +896,7 @@ def test_upgrade_from_fastapi_static_folder_can_be_disabled(tmp_dir):
 
 def test_upgrade_from_flask_error_page(app, client):
     """docs/upgrade-from-flask.md：Flask 风格的路由返回 HTML 错误页。"""
-    from pboot import abort
+    from pboot_web import abort
 
     @app.route("/abort")
     async def do_abort():
@@ -928,7 +928,7 @@ def test_upgrade_from_flask_forms_work_out_of_the_box(app, client):
 
     @app.route("/login", methods=["POST"])
     async def login():
-        from pboot import request
+        from pboot_web import request
 
         form = await request.form()
         return {"name": form["name"]}
@@ -943,7 +943,7 @@ def test_upgrade_from_flask_jsonify_format(app, client):
 
     @app.route("/api")
     async def api():
-        from pboot import jsonify
+        from pboot_web import jsonify
 
         return jsonify({"a": 1})
 

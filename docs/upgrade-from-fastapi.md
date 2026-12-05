@@ -8,7 +8,7 @@ Pboot 的内核就是 **FastAPI + Starlette + Pydantic**，FastAPI 项目几乎�
 
 ```console
 $ pip uninstall fastapi
-$ pip install pboot
+$ pip install pboot-web
 ```
 
 ## 谁适合升级
@@ -18,7 +18,7 @@ $ pip install pboot
 | 只想用 FastAPI 的 API 能力 | **不用升级**，FastAPI 挺好的 |
 | 要写页面，但不想自己拼 Jinja2Templates + 会话中间件 | 升级 |
 | 团队里有人只会写 Flask 那一套 | 升级 |
-| 想要 `pboot run` 这种零配置启动方式 | 升级 |
+| 想要 `pboot-web run` 这种零配置启动方式 | 升级 |
 | 同一个应用里既有 `/user/{id}` 也有 `/user/<int:id>` | 升级 |
 
 ## 五分钟迁移
@@ -33,13 +33,13 @@ from fastapi.responses import JSONResponse
 from fastapi.security import OAuth2PasswordBearer
 
 # 之后
-from pboot import Pboot, Depends, HTTPException, UploadFile
-from pboot.core.middleware.cors import CORSMiddleware
-from pboot.core.responses import JSONResponse
-from pboot.core.security import OAuth2PasswordBearer
+from pboot_web import Pboot, Depends, HTTPException, UploadFile
+from pboot_web.core.middleware.cors import CORSMiddleware
+from pboot_web.core.responses import JSONResponse
+from pboot_web.core.security import OAuth2PasswordBearer
 ```
 
-只有 `fastapi` → `pboot` 一个词的差别，模块内部的结构完全一致。
+只有 `fastapi` → `pboot-web` 一个词的差别，模块内部的结构完全一致。
 
 ### 2. 改应用类
 
@@ -50,7 +50,7 @@ from fastapi import FastAPI
 app = FastAPI(title="订单服务", version="1.0.0")
 
 # 之后
-from pboot import Pboot
+from pboot_web import Pboot
 
 app = Pboot(title="订单服务", version="1.0.0")
 ```
@@ -65,7 +65,7 @@ app = Pboot(title="订单服务", version="1.0.0")
 OpenAPI 文档，一行都不用改。
 
 ```python
-from pboot import Pboot, Depends, HTTPException, Query
+from pboot_web import Pboot, Depends, HTTPException, Query
 from validator import BaseModel
 
 app = Pboot(title="订单服务")
@@ -100,20 +100,20 @@ async def read_order(order_id: int, token: str = Depends(get_token)) -> Order:
 | `app.dependency_overrides` | 同 | 测试里替换依赖 |
 | `@app.exception_handler` | 同 | |
 | `app.add_middleware`、`@app.middleware("http")` | 同 | |
-| `CORSMiddleware` / `GZipMiddleware` / `TrustedHostMiddleware` | `pboot.core.middleware.*` | 模块路径换了个包名 |
+| `CORSMiddleware` / `GZipMiddleware` / `TrustedHostMiddleware` | `pboot_web.core.middleware.*` | 模块路径换了个包名 |
 | `lifespan=`（asynccontextmanager） | 同 | 推荐写法 |
 | `@app.websocket` | 同 | |
 | `BackgroundTasks` | 同 | |
-| `HTTPException` / `RequestValidationError` | 同（`pboot.core.exceptions`） | |
+| `HTTPException` / `RequestValidationError` | 同（`pboot_web.core.exceptions`） | |
 | `app.openapi()`、`/docs`、`/redoc` | 同 | 文档地址不变 |
-| `StaticFiles` | `pboot.core.staticfiles` | |
-| `JSONResponse` / `ORJSONResponse` / `PlainTextResponse` / `FileResponse` | `pboot.core.responses` | |
-| `jsonable_encoder` | `pboot.core.encoders` | |
-| `OAuth2PasswordBearer` / `HTTPBearer` / `APIKeyHeader` | `pboot.core.security` | |
-| `status` | `pboot.core.status` | |
+| `StaticFiles` | `pboot_web.core.staticfiles` | |
+| `JSONResponse` / `ORJSONResponse` / `PlainTextResponse` / `FileResponse` | `pboot_web.core.responses` | |
+| `jsonable_encoder` | `pboot_web.core.encoders` | |
+| `OAuth2PasswordBearer` / `HTTPBearer` / `APIKeyHeader` | `pboot_web.core.security` | |
+| `status` | `pboot_web.core.status` | |
 | `from kernel.testclient import TestClient` | 可继续用 | 也可用 `app.test_client()` |
 
-> 依赖里把 `fastapi` 换成 `pboot` 即可，其它第三方依赖（JWT 库、SQLAlchemy、
+> 依赖里把 `fastapi` 换成 `pboot-web` 即可，其它第三方依赖（JWT 库、SQLAlchemy、
 > pydantic-settings 等）都不用动。
 
 ## 会变的行为
@@ -152,7 +152,7 @@ FastAPI 没有 `redirect` 这个函数，用的是 `RedirectResponse`（默认 *
 Pboot 提供了 Flask 风格的 `redirect()`，默认 **302**：
 
 ```python
-from pboot import redirect
+from pboot_web import redirect
 
 @app.get("/old")
 async def old():
@@ -160,7 +160,7 @@ async def old():
 ```
 
 想保持 FastAPI 的行为就写 `redirect("/new", code=307)`，
-或者继续用 `from pboot.core.responses import RedirectResponse`（默认仍是 307）。
+或者继续用 `from pboot_web.core.responses import RedirectResponse`（默认仍是 307）。
 
 ### 4. JSON 输出的细节
 
@@ -204,7 +204,7 @@ app.mount("/static", StaticFiles(directory="assets"), name="static")
 ### 模板
 
 ```python
-from pboot import render_template
+from pboot_web import render_template
 
 @app.route("/hello/{name}")
 async def hello(name: str):
@@ -217,7 +217,7 @@ async def hello(name: str):
 ### 会话、上下文与消息闪存
 
 ```python
-from pboot import session, flash, redirect
+from pboot_web import session, flash, redirect
 
 @app.post("/login")
 async def login():
@@ -232,7 +232,7 @@ async def login():
 ### 蓝图
 
 ```python
-from pboot import Blueprint
+from pboot_web import Blueprint
 
 bp = Blueprint("shop", __name__, url_prefix="/shop")
 
@@ -248,9 +248,9 @@ async def item(item_id: int):
 ### 命令行
 
 ```console
-$ pboot --app main run --port 8000     # 启动服务
-$ pboot --app main routes              # 列出路由
-$ pboot --app main shell               # 进入应用上下文
+$ pboot-web --app main run --port 8000     # 启动服务
+$ pboot-web --app main routes              # 列出路由
+$ pboot-web --app main shell               # 进入应用上下文
 ```
 
 ### Flask 风格测试客户端
@@ -266,7 +266,7 @@ def test_index():
 ### SSE 一等公民
 
 ```python
-from pboot import EventSourceResponse, ServerSentEvent
+from pboot_web import EventSourceResponse, ServerSentEvent
 
 
 @app.get("/events", response_class=EventSourceResponse)
@@ -278,15 +278,15 @@ async def events():
 
 按顺序走一遍：
 
-- [ ] 把依赖里的 `fastapi` 换成 `pboot`，`pip install -e .` 确认能装上
-- [ ] 全局替换 `from fastapi` → `from pboot`，`FastAPI(` → `Pboot(`
+- [ ] 把依赖里的 `fastapi` 换成 `pboot-web`，`pip install -e .` 确认能装上
+- [ ] 全局替换 `from fastapi` → `from pboot-web`，`FastAPI(` → `Pboot(`
 - [ ] 搜一遍路径，确认没有意外出现的 `<>`：`grep -rn "@app\.\(get\|post\|put\|delete\)" src | grep "<"`
 - [ ] 检查重定向相关的断言（302 / 303 / 307）
 - [ ] 检查依赖「自动跟随重定向」的测试，补 `follow_redirects=True`
 - [ ] 检查自己挂载 `/static` 的代码，避免和自动挂载冲突
 - [ ] 对比 OpenAPI：`curl http://127.0.0.1:8000/openapi.json | diff - <(curl http://旧服务/openapi.json)`
 - [ ] 跑一遍测试套件
-- [ ] 部署：uvicorn 照旧可用，也可以换成 `pboot --app main run`
+- [ ] 部署：uvicorn 照旧可用，也可以换成 `pboot-web --app main run`
 
 ## 部署
 
@@ -299,7 +299,7 @@ $ uvicorn main:app --host 0.0.0.0 --port 8000
 也可以用 Pboot 自带的 CLI（内部同样是 uvicorn）：
 
 ```console
-$ pboot --app main run --host 0.0.0.0 --port 8000 --reload
+$ pboot-web --app main run --host 0.0.0.0 --port 8000 --reload
 ```
 
 多进程、反向代理、挂载子路径等见 [部署](deployment.md)。
@@ -319,7 +319,7 @@ $ pboot --app main run --host 0.0.0.0 --port 8000 --reload
 ```python
 from contextlib import asynccontextmanager
 
-from pboot import Pboot
+from pboot_web import Pboot
 
 
 @asynccontextmanager
@@ -337,7 +337,7 @@ app = Pboot(lifespan=lifespan)
 但**代码里的 import 要改**：`from pydantic import BaseModel` → `from validator import BaseModel`，
 `from starlette...` → `from kernel...`。两个 fork 的类名、函数签名、行为都与上游一致，
 改的只是导入路径。注意别混用——如果你的模型继承的是真 `pydantic.BaseModel`，
-而 pboot 用的是 `validator`，两套类型系统互不认，会报校验不通过。
+而 pboot-web 用的是 `validator`，两套类型系统互不认，会报校验不通过。
 
 **Q：OpenAPI 文档里的 title 会变吗？**
 不会。`Pboot(title="...")` 和 `FastAPI(title="...")` 生成一样的文档。

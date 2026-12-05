@@ -7,10 +7,10 @@ import json
 from contextlib import asynccontextmanager
 
 import pytest
-from pboot.kernel.responses import FileResponse, StreamingResponse
+from pboot_web.kernel.responses import FileResponse, StreamingResponse
 
-from pboot import Pboot, Request, Response, WebSocket
-from pboot.core import rsgi
+from pboot_web import Pboot, Request, Response, WebSocket
+from pboot_web.core import rsgi
 
 
 class FakeHeaders:
@@ -305,7 +305,7 @@ async def test_middleware_still_runs(rsgi_app):
     async def cors():
         return "ok"
 
-    from pboot.core.middleware.cors import CORSMiddleware
+    from pboot_web.core.middleware.cors import CORSMiddleware
 
     rsgi_app.add_middleware(CORSMiddleware, allow_origins=["*"])
 

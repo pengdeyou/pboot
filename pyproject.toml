@@ -1,6 +1,6 @@
 [project]
-name = "pboot"
-version = "6.6.0"
+name = "pboot-web"
+version = "7.0.0"
 description = "An ASGI/RSGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -27,12 +27,12 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "pboot-kernel>=3.3.0",
-    "pboot-typing>=1.1.0",
-    "pboot-aio>=4.16.1",
-    "pboot-validator>=2.3.0",
-    "pboot-view>=4.1.0",
-    "pboot-cli>=1.0.0",
+    "pboot-kernel>=4.0.0",
+    "pboot-typing>=2.0.0",
+    "pboot-aio>=5.0.0",
+    "pboot-validator>=3.0.0",
+    "pboot-view>=5.0.0",
+    "pboot-cli>=2.0.0",
 ]
 
 keywords = [
@@ -52,7 +52,7 @@ standard = [
     "httpx>=0.23.0,<1.0.0",
     "email-validator>=2.0.0",
 ]
-# Granian 的 RSGI 原生接口；`pboot run` 默认走它
+# Granian 的 RSGI 原生接口；`pboot-web run` 默认走它
 rsgi = ["granian>=2.8.10"]
 dotenv = ["python-dotenv"]
 # 只有配置了 telemetry 的应用才需要它，默认不装
@@ -67,14 +67,14 @@ Chat = "https://gitee.com/pboot-org/pboot/issues"
 Donate = "https://gitee.com/pboot-org/pboot"
 
 [project.scripts]
-pboot = "pboot.cli:main"
+pboot-web = "pboot_web.cli:main"
 
 [build-system]
 requires = ["flit_core>=3.11,<4"]
 build-backend = "flit_core.buildapi"
 
 [tool.flit.module]
-name = "pboot"
+name = "pboot_web"
 
 [tool.flit.sdist]
 include = [
@@ -131,7 +131,7 @@ filterwarnings = [
 
 [tool.coverage.run]
 branch = true
-source = ["pboot", "tests"]
+source = ["pboot_web", "tests"]
 
 [tool.coverage.paths]
 source = ["src", "*/site-packages"]
@@ -147,26 +147,26 @@ exclude_also = [
 python_version = "3.11"
 # 只检查 Pboot 自己维护的代码, FastAPI 派生的部分由上游保证
 files = [
-    "src/pboot/core/_internal/flask_compat.py",
-    "src/pboot/core/_internal/importer.py",
-    "src/pboot/core/_internal/local.py",
-    "src/pboot/core/_internal/structures.py",
-    "src/pboot/core/blueprints.py",
-    "src/pboot/core/cli.py",
-    "src/pboot/core/config.py",
-    "src/pboot/core/ctx.py",
-    "src/pboot/core/debughelpers.py",
-    "src/pboot/core/globals.py",
-    "src/pboot/core/helpers.py",
-    "src/pboot/core/json",
-    "src/pboot/core/logging.py",
-    "src/pboot/core/sessions.py",
-    "src/pboot/core/signals.py",
-    "src/pboot/core/templating.py",
-    "src/pboot/core/testing.py",
-    "src/pboot/core/typing.py",
-    "src/pboot/core/views.py",
-    "src/pboot/core/wrappers.py",
+    "src/pboot_web/core/_internal/flask_compat.py",
+    "src/pboot_web/core/_internal/importer.py",
+    "src/pboot_web/core/_internal/local.py",
+    "src/pboot_web/core/_internal/structures.py",
+    "src/pboot_web/core/blueprints.py",
+    "src/pboot_web/core/cli.py",
+    "src/pboot_web/core/config.py",
+    "src/pboot_web/core/ctx.py",
+    "src/pboot_web/core/debughelpers.py",
+    "src/pboot_web/core/globals.py",
+    "src/pboot_web/core/helpers.py",
+    "src/pboot_web/core/json",
+    "src/pboot_web/core/logging.py",
+    "src/pboot_web/core/sessions.py",
+    "src/pboot_web/core/signals.py",
+    "src/pboot_web/core/templating.py",
+    "src/pboot_web/core/testing.py",
+    "src/pboot_web/core/typing.py",
+    "src/pboot_web/core/views.py",
+    "src/pboot_web/core/wrappers.py",
 ]
 show_error_codes = true
 pretty = true
@@ -204,7 +204,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"]
 # 类型别名里用了前向引用, 不能改成 X | Y
-"src/pboot/core/typing.py" = ["UP007"]
+"src/pboot_web/core/typing.py" = ["UP007"]
 "tests/*" = ["F401"]
 "examples/*" = ["F401"]
 

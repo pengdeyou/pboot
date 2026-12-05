@@ -159,7 +159,7 @@ def main() -> int:
         print("  pip install flask")
         return 0
 
-    import pboot
+    import pboot_web
 
     differences: list[str] = []
 
@@ -173,13 +173,13 @@ def main() -> int:
     for name in sorted(public_names(flask.Flask) - public_names(core.Pboot)):
         if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
             continue
-        differences.append(f"pboot.Pboot 缺少 {name}")
+        differences.append(f"pboot_web.Pboot 缺少 {name}")
 
     # 3) 蓝图类
     for name in sorted(public_names(flask.Blueprint) - public_names(core.Blueprint)):
         if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
             continue
-        differences.append(f"pboot.Blueprint 缺少 {name}")
+        differences.append(f"pboot_web.Blueprint 缺少 {name}")
 
     # 4) 子模块
     for module in MODULES:
@@ -189,15 +189,15 @@ def main() -> int:
             continue
 
         try:
-            pboot_module = importlib.import_module(f"pboot.{module}")
+            pboot_module = importlib.import_module(f"pboot_web.{module}")
         except ImportError:
-            differences.append(f"pboot.{module} 模块不存在")
+            differences.append(f"pboot_web.{module} 模块不存在")
             continue
 
         for name in sorted(public_names(flask_module) - public_names(pboot_module)):
             if name in KNOWN_DIFFERENCES or name in IGNORED_NAMES:
                 continue
-            differences.append(f"pboot.{module} 缺少 {name}")
+            differences.append(f"pboot_web.{module} 缺少 {name}")
 
     if differences:
         print(f"发现 {len(differences)} 处与 Flask 的 API 差异：")

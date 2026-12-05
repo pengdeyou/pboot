@@ -7,7 +7,7 @@
 
 import os
 
-from pboot import (
+from pboot_web import (
     Blueprint,
     Pboot,
     flash,
@@ -32,7 +32,7 @@ async def index():
 @bp.route("/post", methods=["POST"])
 async def post():
     # 请求体需要异步读取。
-    from pboot import request
+    from pboot_web import request
 
     form = await request.form()
     title = form.get("title", "无标题")

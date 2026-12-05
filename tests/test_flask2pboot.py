@@ -82,8 +82,8 @@ def migrate(f2p, source: str):
 def test_imports_are_rewritten(f2p):
     new_source, report = migrate(f2p, FLASK_SAMPLE)
 
-    assert "import pboot" in new_source
-    assert "from pboot import Pboot, Blueprint" in new_source
+    assert "import pboot_web" in new_source
+    assert "from pboot_web import Pboot, Blueprint" in new_source
     # 允许出现迁移工具补上的 flask_context=True，其余 flask 字样都不该留下。
     assert "flask" not in new_source.replace("Pboot", "").replace("flask_context", "")
     assert report.changed
@@ -119,7 +119,7 @@ def test_comments_and_layout_are_preserved(f2p):
 def test_module_alias_is_rewritten(f2p):
     new_source, _ = migrate(f2p, FLASK_SAMPLE)
 
-    assert "return pboot.jsonify(items=[])" in new_source
+    assert "return pboot_web.jsonify(items=[])" in new_source
 
 
 def test_unsupported_api_is_reported(f2p):
@@ -209,5 +209,5 @@ def test_cli_apply_writes_the_file(f2p, tmp_dir):
 
     assert exit_code == 0
     written = module_path.read_text(encoding="utf-8")
-    assert "from pboot import Pboot" in written
+    assert "from pboot_web import Pboot" in written
     assert "async def login():" in written

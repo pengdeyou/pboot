@@ -9,7 +9,7 @@ app = Pboot(__name__)                     # 默认不开：`@app.get`、`Depends
 app = Pboot(__name__, flask_context=True)  # 需要 request 代理、g、钩子、session 时
 ```
 
-不开的时候 `pboot.core.request`、`g`、`session`、`before_request`/`after_request`、
+不开的时候 `pboot_web.core.request`、`g`、`session`、`before_request`/`after_request`、
 蓝图和 `@app.route` 都不可用，注册它们会直接抛 `RuntimeError`，不会留到线上
 才出问题。
 
@@ -19,7 +19,7 @@ app = Pboot(__name__, flask_context=True)  # 需要 request 代理、g、钩子�
 也可以手动压栈：
 
 ```python
-from pboot import current_app, has_app_context
+from pboot_web import current_app, has_app_context
 
 with app.app_context():
     current_app.name
@@ -32,7 +32,7 @@ with app.app_context():
 请求上下文里额外放着当前请求与会话：
 
 ```python
-from pboot import has_request_context, request, session
+from pboot_web import has_request_context, request, session
 
 if has_request_context():
     request.path
@@ -51,7 +51,7 @@ with app.test_request_context("/items?q=1"):
 `g` 是请求级别的命名空间，用来在请求处理过程中传递数据：
 
 ```python
-from pboot import g
+from pboot_web import g
 
 
 @app.before_request
@@ -98,7 +98,7 @@ app.config["SECRET_KEY"] = "your-secret"
 使用：
 
 ```python
-from pboot import session
+from pboot_web import session
 
 
 @app.route("/login", methods=["POST"])
@@ -134,7 +134,7 @@ session.permanent = True
 闪存消息存放在会话里，读取一次后清空，常用于「提交成功后跳转到列表页」：
 
 ```python
-from pboot import flash, get_flashed_messages
+from pboot_web import flash, get_flashed_messages
 
 
 @app.route("/submit", methods=["POST"])
@@ -192,7 +192,7 @@ bp.after_app_request
 ## 单个请求的响应修改
 
 ```python
-from pboot import after_this_request
+from pboot_web import after_this_request
 
 
 @app.route("/")
@@ -207,7 +207,7 @@ async def index():
 ## 信号
 
 ```python
-from pboot.core.signals import request_started, request_finished
+from pboot_web.core.signals import request_started, request_finished
 
 
 @request_started.connect

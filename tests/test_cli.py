@@ -1,9 +1,9 @@
 import sys
 
 import pytest
-from pboot.cli.testing import CliRunner
+from pboot_web.cli.testing import CliRunner
 
-from pboot.core.cli import NoAppException, cli, find_best_app, load_app, prepare_import
+from pboot_web.core.cli import NoAppException, cli, find_best_app, load_app, prepare_import
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def app_module(tmp_dir, monkeypatch):
         module_dir.mkdir()
     (module_dir / "__init__.py").write_text("", encoding="utf-8")
     (module_dir / "main.py").write_text(
-        "from pboot import Pboot\n\n"
+        "from pboot_web import Pboot\n\n"
         "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.route('/')\n"
         "async def index():\n"
@@ -39,7 +39,7 @@ def test_help(cli_runner):
 
 
 def test_version_option(cli_runner):
-    from pboot.core.cli import get_version
+    from pboot_web.core.cli import get_version
 
     result = cli_runner.invoke(cli, ["--version"])
     assert result.exit_code == 0
@@ -110,7 +110,7 @@ def test_routes_command_lists_included_router(app_module, cli_runner):
 
 
 def test_resolve_import_string(app_module):
-    from pboot.core.cli import resolve_import_string
+    from pboot_web.core.cli import resolve_import_string
 
     import_string, is_factory = resolve_import_string(app_module)
     assert import_string == f"{app_module}:app"
@@ -124,7 +124,7 @@ def test_resolve_import_string(app_module):
 def test_resolve_import_string_with_factory(app_module):
     import importlib
 
-    from pboot.core.cli import resolve_import_string
+    from pboot_web.core.cli import resolve_import_string
 
     module = importlib.import_module(app_module)
     module.create_app = lambda: module.app
@@ -137,7 +137,7 @@ def test_resolve_import_string_with_factory(app_module):
 def test_find_app_attribute(app_module):
     import importlib
 
-    from pboot.core.cli import find_app_attribute
+    from pboot_web.core.cli import find_app_attribute
 
     module = importlib.import_module(app_module)
     assert find_app_attribute(module) == "app"
@@ -146,7 +146,7 @@ def test_find_app_attribute(app_module):
 def test_cli_loads_app_from_current_directory(tmp_dir, monkeypatch):
     """``pboot --app app run`` 要能加载当前目录下的 app.py。"""
     (tmp_dir / "app.py").write_text(
-        "from pboot import Pboot\n\n"
+        "from pboot_web import Pboot\n\n"
         "app = Pboot(__name__, flask_context=True)\n\n"
         "@app.route('/')\n"
         "async def index():\n"

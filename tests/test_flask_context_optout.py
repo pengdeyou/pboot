@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import pytest
-from pboot import Pboot
-from pboot.core.testclient import TestClient
+from pboot_web import Pboot
+from pboot_web.core.testclient import TestClient
 
 
 def test_fastapi_style_routes_work_without_flask_context() -> None:

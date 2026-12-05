@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from pboot import Pboot, Response, render_template, request
+from pboot_web import Pboot, Response, render_template, request
 
 from .api import api_bp
 from .store import Store

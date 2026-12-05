@@ -10,7 +10,7 @@
 工具做三件事：
 
 1. **改写 import** —— ``import flask`` → ``import pboot``，
-   ``from flask import Flask`` → ``from pboot import Pboot``。
+   ``from flask import Flask`` → ``from pboot_web import Pboot``。
 2. **改写请求体读取** —— Flask 的 ``request.form`` / ``request.get_json()``
    在 Pboot 里是异步的，改写成 ``await request.form()`` / ``await request.json()``，
    并把所在的函数改成 ``async def``。
@@ -36,29 +36,29 @@ from pathlib import Path
 
 #: ``flask.<模块>`` 一律指向公开入口 ``pboot``
 MODULE_MAP: dict[str, str] = {
-    "flask": "pboot",
-    "flask.app": "pboot",
-    "flask.apps": "pboot",
-    "flask.blueprints": "pboot",
-    "flask.cli": "pboot",
-    "flask.config": "pboot",
-    "flask.ctx": "pboot",
-    "flask.debughelpers": "pboot",
-    "flask.exceptions": "pboot",
-    "flask.globals": "pboot",
-    "flask.helpers": "pboot",
-    "flask.json": "pboot",
-    "flask.json.tag": "pboot",
-    "flask.logging": "pboot",
-    "flask.sansio": "pboot",
-    "flask.sessions": "pboot",
-    "flask.signals": "pboot",
-    "flask.templating": "pboot",
-    "flask.testing": "pboot",
-    "flask.typing": "pboot",
-    "flask.urls": "pboot",
-    "flask.views": "pboot",
-    "flask.wrappers": "pboot",
+    "flask": "pboot_web",
+    "flask.app": "pboot_web",
+    "flask.apps": "pboot_web",
+    "flask.blueprints": "pboot_web",
+    "flask.cli": "pboot_web",
+    "flask.config": "pboot_web",
+    "flask.ctx": "pboot_web",
+    "flask.debughelpers": "pboot_web",
+    "flask.exceptions": "pboot_web",
+    "flask.globals": "pboot_web",
+    "flask.helpers": "pboot_web",
+    "flask.json": "pboot_web",
+    "flask.json.tag": "pboot_web",
+    "flask.logging": "pboot_web",
+    "flask.sansio": "pboot_web",
+    "flask.sessions": "pboot_web",
+    "flask.signals": "pboot_web",
+    "flask.templating": "pboot_web",
+    "flask.testing": "pboot_web",
+    "flask.typing": "pboot_web",
+    "flask.urls": "pboot_web",
+    "flask.views": "pboot_web",
+    "flask.wrappers": "pboot_web",
 }
 
 #: ``from flask import <名字>`` 的改名
@@ -131,7 +131,7 @@ UNSUPPORTED_NAMES: set[str] = {
     "templating",
 }
 
-#: ``flask.<属性>`` → ``pboot.<属性>``（仅白名单内的属性可以安全改写）
+#: ``flask.<属性>`` → ``pboot_web.<属性>``（仅白名单内的属性可以安全改写）
 SAFE_ATTRIBUTES: set[str] = {
     "Blueprint",
     "HTTPException",
@@ -180,8 +180,8 @@ REQUEST_METHOD_REWRITES: dict[str, str] = {
 
 #: 需要手工处理的 Flask / Werkzeug 专有 API
 MANUAL_APIS: dict[str, str] = {
-    "escape": "改用 pboot.view.markup 的 escape / Markup",
-    "Markup": "改用 pboot.view.markup 的 escape / Markup",
+    "escape": "改用 pboot_web.view.markup 的 escape / Markup",
+    "Markup": "改用 pboot_web.view.markup 的 escape / Markup",
     "url_map": "Werkzeug 路由表，改用 app.routes",
     "url_map_class": "Werkzeug 路由表，改用 app.routes",
     "url_rule_class": "Werkzeug 路由表，改用 app.routes",
@@ -305,7 +305,7 @@ class Migrator(ast.NodeVisitor):
 
             if alias.name == "flask":
                 # import flask → import pboot
-                self._replace(alias, "pboot", "import flask → import pboot")
+                self._replace(alias, "pboot_web", "import flask → import pboot")
                 self.module_aliases.add("flask")
                 continue
 
@@ -358,7 +358,7 @@ class Migrator(ast.NodeVisitor):
         # col_offset 指向 "from" 关键字，模块名在 "from " 之后。
         start = self.offsets.index(node.lineno, node.col_offset + len("from "))
         self.report.edits.append(
-            Edit(start, start + len(module), "pboot", "from flask → from pboot")
+            Edit(start, start + len(module), "pboot_web", "from flask → from pboot")
         )
 
         for alias in node.names:
@@ -396,13 +396,13 @@ class Migrator(ast.NodeVisitor):
             self.generic_visit(node)
             return
 
-        # flask.xxx → pboot.xxx
+        # flask.xxx → pboot_web.xxx
         if (
             isinstance(node.value, ast.Name)
             and node.value.id in self.module_aliases
             and node.attr in SAFE_ATTRIBUTES
         ):
-            self._replace(node.value, "pboot", f"flask.{node.attr} → pboot.{node.attr}")
+            self._replace(node.value, "pboot_web", f"flask.{node.attr} → pboot_web.{node.attr}")
 
         # request.<attr> → (await request.<attr>())
         if isinstance(node.value, ast.Name) and node.value.id in self.request_names:

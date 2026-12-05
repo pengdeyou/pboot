@@ -2,8 +2,8 @@
 
 import pytest
 
-from pboot import has_app_context
-from pboot.core.globals import current_app, g
+from pboot_web import has_app_context
+from pboot_web.core.globals import current_app, g
 
 
 def test_app_context_push(app):
