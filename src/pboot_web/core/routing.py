@@ -211,6 +211,10 @@ def request_response(
                 return
             await response(scope, receive, send)
 
+        # 供 RSGI 直通使用：认出「这条路由走的是省掉两套 AsyncExitStack 的精简
+        # 路径」，它不需要中间件栈里的任何 scope 键。
+        lean_app._pboot_lean = "request"  # ty: ignore[unresolved-attribute]
+        lean_app._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
         return lean_app
 
     async def app(scope: Scope, receive: Receive, send: Send) -> None:
