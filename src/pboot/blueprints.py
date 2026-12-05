@@ -497,7 +497,7 @@ class Blueprint:
         if not self.template_folder:
             return None
 
-        from jinja2 import FileSystemLoader
+        from pboot_view import FileSystemLoader
 
         folder = os.path.join(self.root_path or "", self.template_folder)
 

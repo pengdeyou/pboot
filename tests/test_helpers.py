@@ -177,7 +177,7 @@ def test_stream_with_context(app):
 
 
 def test_get_template_attribute(app):
-    from jinja2 import TemplateNotFound
+    from pboot_view import TemplateNotFound
 
     from pboot import get_template_attribute
 

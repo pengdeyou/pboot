@@ -75,7 +75,7 @@ from .websockets import WebSocketDisconnect as WebSocketDisconnect
 from .wrappers import Request as Request
 from .wrappers import Response as Response
 
-# 模板相关名字惰性导出：jinja2 只在真正用模板时才导入（约 40 ms 的启动开销）
+# 模板相关名字惰性导出：pboot_view 只在真正用模板时才导入（约 40 ms 的启动开销）
 _LAZY_MODULE_EXPORTS = frozenset({"cli"})
 _LAZY_TEMPLATING_EXPORTS = frozenset(
     {

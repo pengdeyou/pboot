@@ -530,7 +530,7 @@ def _add_vary(headers: MutableHeaders, value: str) -> None:
 class _LazyJinjaEnvironment:
     """``jinja_environment`` 的惰性描述符。
 
-    直接写 ``jinja_environment = Environment`` 会在建类时拉起 jinja2（约 40 ms），
+    直接写 ``jinja_environment = Environment`` 会在建类时拉起 pboot_view（约 40 ms），
     而模板只有真的渲染时才需要。子类照旧可以直接覆盖这个属性。
     """
 
@@ -777,7 +777,7 @@ class PbootCompatMixin:
         if not self.template_folder:
             return None
 
-        from jinja2 import FileSystemLoader
+        from pboot_view import FileSystemLoader
 
         folder = os.path.join(self.app_root_path, self.template_folder)
 

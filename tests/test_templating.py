@@ -1,5 +1,5 @@
 import pytest
-from jinja2 import TemplateNotFound
+from pboot_view import TemplateNotFound
 
 from pboot import render_template, render_template_string
 
@@ -85,7 +85,7 @@ def test_template_has_request_and_g(templated_app, client):
 
 
 def test_missing_template(templated_app, client):
-    from jinja2 import TemplateNotFound
+    from pboot_view import TemplateNotFound
 
     @templated_app.route("/")
     async def index():

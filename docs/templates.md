@@ -60,10 +60,11 @@ def now():
     return datetime.now()
 ```
 
-也可以直接用 Jinja 的装饰器：
+也可以直接用模板引擎的装饰器（``pboot_view`` 是 pboot 自带的模板引擎，
+Jinja2 的上游分支，导入名从 ``jinja2`` 改成了 ``pboot_view``）：
 
 ```python
-from jinja2 import pass_environment
+from pboot_view import pass_environment
 
 app.jinja_env.filters["shout"] = shout
 ```

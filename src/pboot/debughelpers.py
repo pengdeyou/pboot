@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import typing as t
 
-from jinja2.loaders import BaseLoader
+from pboot_view.loaders import BaseLoader
 
 from .ctx import _cv_app
 

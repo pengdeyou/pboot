@@ -349,6 +349,28 @@ Unreleased
     ``/redoc``, every security scheme, the template helpers and
     ``python -m pboot --help`` all checked by hand.
 
+-   Templates now run on ``pboot-view``, pboot's own fork of Jinja2, instead of
+    the third-party ``jinja2`` package. Jinja2 was the dependency pboot called
+    through five entry points and could not move without upstream; the fork is
+    Jinja2 3.1.6 with the import package renamed to ``pboot_view``, upstream's
+    test suite carried over (909 tests, all passing) and nothing else touched,
+    so the template language, the filters, the sandbox and the extensions are
+    exactly what they were. ``Jinja2Templates`` used to be re-exported from
+    ``starlette.templating``, which imports ``jinja2`` on import and therefore
+    kept the dependency alive by itself; the class is ninety lines, so it is
+    vendored in ``pboot._internal.jinja`` on top of ``pboot_view`` — same
+    constructor (``directory=``/``env=``/``context_processors=``), same
+    ``TemplateResponse`` signature, same ``url_for`` global, same
+    ``http.response.debug`` extension point. Every import in the framework and
+    in the test suite points at ``pboot_view``; ``jinja2`` is no longer in
+    ``install_requires``, and the only place it survives in a development
+    checkout is Flask itself, which the Flask parity tests import. Verified by
+    blocking ``jinja2`` at the import machinery and running the suite: 377
+    tests pass with the module unimportable (the 14 skipped are the two Flask
+    parity files, which need Flask). Template imports are still lazy —
+    ``pboot_view`` is not in ``sys.modules`` after ``import pboot``, and the
+    import cost is unchanged at 490 ms.
+
 -   Performance, twentieth pass, on the parts of a response that both the
     router and the error handlers were re-doing. ``-> Any`` is not a response
     model in any meaningful sense — ``TypeAdapter(Any)`` validates by identity
