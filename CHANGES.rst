@@ -1,3 +1,10 @@
+Version 6.1.1
+-------------
+
+-   6.1.0 asked for ``pboot-typing>=1.0.0``, but ``pboot.typing.annotated_types``
+    only exists from 1.1.0. The pin is 1.1.0 now, so the dependency resolves to
+    a package that actually imports.
+
 Version 6.1.0
 -------------
 
