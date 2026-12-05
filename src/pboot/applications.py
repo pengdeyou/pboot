@@ -35,15 +35,8 @@ from pboot.exceptions import (
 )
 from pboot.middleware.errors import ServerErrorTelemetryMiddleware
 from pboot.middleware.exceptions import ExceptionExitStackMiddleware
-from pboot.openapi.docs import (
-    get_redoc_html,
-    get_swagger_ui_html,
-    get_swagger_ui_oauth2_redirect_html,
-)
-from pboot.openapi.utils import get_openapi
 from pboot.params import Depends
 from pboot.telemetry import TelemetryConfig
-from pboot.telemetry._asgi import NativeTelemetry, _legacy_otel
 from pboot.types import DecoratedCallable, IncEx
 from pboot.utils import generate_unique_id
 
@@ -1105,8 +1098,6 @@ class Pboot(PbootCompatMixin, Starlette):
             "exclude": None,
             **(telemetry if telemetry is not None else {}),
         }
-        self._native_telemetry = NativeTelemetry(self._telemetry)
-
         self.user_middleware: list[Middleware] = (
             [] if middleware is None else list(middleware)
         )
@@ -1252,6 +1243,8 @@ class Pboot(PbootCompatMixin, Starlette):
         """
         routes_version = self.router._get_routes_version()
         if not self.openapi_schema or self._openapi_routes_version != routes_version:
+            from pboot.openapi.utils import get_openapi
+
             self.openapi_schema = get_openapi(
                 title=self.title,
                 version=self.version,
@@ -1292,6 +1285,8 @@ class Pboot(PbootCompatMixin, Starlette):
             async def swagger_ui_html(req: Request) -> HTMLResponse:
                 root_path = req.scope.get("root_path", "").rstrip("/")
                 openapi_url = root_path + self.openapi_url
+                from pboot.openapi.docs import get_swagger_ui_html
+
                 oauth2_redirect_url = self.swagger_ui_oauth2_redirect_url
                 if oauth2_redirect_url:
                     oauth2_redirect_url = root_path + oauth2_redirect_url
@@ -1308,6 +1303,10 @@ class Pboot(PbootCompatMixin, Starlette):
             if self.swagger_ui_oauth2_redirect_url:
 
                 async def swagger_ui_redirect(req: Request) -> HTMLResponse:
+                    from pboot.openapi.docs import (
+                        get_swagger_ui_oauth2_redirect_html,
+                    )
+
                     return get_swagger_ui_oauth2_redirect_html()
 
                 self.add_route(
@@ -1320,11 +1319,29 @@ class Pboot(PbootCompatMixin, Starlette):
             async def redoc_html(req: Request) -> HTMLResponse:
                 root_path = req.scope.get("root_path", "").rstrip("/")
                 openapi_url = root_path + self.openapi_url
+                from pboot.openapi.docs import get_redoc_html
+
                 return get_redoc_html(
                     openapi_url=openapi_url, title=f"{self.title} - ReDoc"
                 )
 
             self.add_route(self.redoc_url, redoc_html, include_in_schema=False)
+
+    @property
+    def _native_telemetry(self) -> Any:
+        """原生遥测包装器。
+
+        ``NativeTelemetry`` 会拉起 opentelemetry（约 30 ms）。绝大多数应用不配遥测，
+        而 ``import pboot``/建应用都发生在它被用到之前，所以第一次访问时才构造。
+        """
+        telemetry = self.__dict__.get("_native_telemetry_impl")
+        if telemetry is None:
+            from pboot.telemetry._asgi import NativeTelemetry
+
+            telemetry = self.__dict__["_native_telemetry_impl"] = NativeTelemetry(
+                self._telemetry
+            )
+        return telemetry
 
     def _telemetry_enabled_cached(self) -> bool:
         cached = getattr(self, "_telemetry_enabled_flag", None)
@@ -1359,6 +1376,8 @@ class Pboot(PbootCompatMixin, Starlette):
             return
         if self.middleware_stack is None:
             self.middleware_stack = self.build_middleware_stack()
+        from pboot.telemetry._asgi import _legacy_otel
+
         scope["app"] = self
         await self._native_telemetry(
             app=super().__call__,

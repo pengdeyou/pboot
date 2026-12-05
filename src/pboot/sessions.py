@@ -8,10 +8,12 @@ import typing as t
 from collections.abc import MutableMapping
 from datetime import UTC, datetime
 
-from itsdangerous import BadSignature, URLSafeTimedSerializer
 from starlette.responses import Response
 
 from ._datastructures import CallbackDict
+
+if t.TYPE_CHECKING:
+    from itsdangerous import URLSafeTimedSerializer
 from .json.tag import TaggedJSONSerializer
 
 if t.TYPE_CHECKING:  # pragma: no cover
@@ -202,6 +204,8 @@ class SecureCookieSessionInterface(SessionInterface):
         if fallbacks := app.config.get("SECRET_KEY_FALLBACKS"):
             keys.extend(fallbacks)
 
+        from itsdangerous import URLSafeTimedSerializer
+
         keys.append(app.secret_key)  # itsdangerous expects current key at top
         return URLSafeTimedSerializer(
             keys,  # type: ignore[arg-type]
@@ -221,6 +225,8 @@ class SecureCookieSessionInterface(SessionInterface):
         if not val:
             return self.session_class()
         max_age = int(app.permanent_session_lifetime.total_seconds())
+        from itsdangerous import BadSignature
+
         try:
             data = s.loads(val, max_age=max_age)
             return self.session_class(data)

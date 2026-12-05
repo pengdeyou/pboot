@@ -1,13 +1,15 @@
 from collections.abc import Callable, Iterable, Mapping
-from enum import Enum
 from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
-from typing_extensions import TypedDict
 from typing_extensions import deprecated as typing_deprecated
 
 from pboot._compat import with_info_plain_validator_function
 from pboot.logger import logger
+from pboot.openapi._types import APIKeyIn as APIKeyIn
+from pboot.openapi._types import Example as Example
+from pboot.openapi._types import ParameterInType as ParameterInType
+from pboot.openapi._types import SecuritySchemeType as SecuritySchemeType
 
 try:
     import email_validator
@@ -205,22 +207,6 @@ class Schema(BaseModelWithConfig):
 SchemaOrBool = Schema | bool
 
 
-class Example(TypedDict, total=False):
-    summary: str | None
-    description: str | None
-    value: Any | None
-    externalValue: AnyUrl | None
-
-    __pydantic_config__ = {"extra": "allow"}  # type: ignore[misc]  # ty: ignore[invalid-typed-dict-statement]
-
-
-class ParameterInType(Enum):
-    query = "query"
-    header = "header"
-    path = "path"
-    cookie = "cookie"
-
-
 class Encoding(BaseModelWithConfig):
     contentType: str | None = None
     headers: dict[str, Union["Header", Reference]] | None = None
@@ -314,22 +300,9 @@ class PathItem(BaseModelWithConfig):
     parameters: list[Parameter | Reference] | None = None
 
 
-class SecuritySchemeType(Enum):
-    apiKey = "apiKey"
-    http = "http"
-    oauth2 = "oauth2"
-    openIdConnect = "openIdConnect"
-
-
 class SecurityBase(BaseModelWithConfig):
     type_: SecuritySchemeType = Field(alias="type")
     description: str | None = None
-
-
-class APIKeyIn(Enum):
-    query = "query"
-    header = "header"
-    cookie = "cookie"
 
 
 class APIKey(SecurityBase):

@@ -1,15 +1,16 @@
-from typing import Annotated, Any, cast
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from annotated_doc import Doc
 from starlette.requests import HTTPConnection
 from starlette.status import HTTP_401_UNAUTHORIZED
 
 from pboot.exceptions import HTTPException
-from pboot.openapi.models import OAuth2 as OAuth2Model
-from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
 from pboot.param_functions import Form
 from pboot.security.base import SecurityBase
 from pboot.security.utils import get_authorization_scheme_param
+
+if TYPE_CHECKING:
+    from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
 
 
 class OAuth2PasswordRequestForm:
@@ -345,13 +346,13 @@ class OAuth2(SecurityBase):
         self,
         *,
         flows: Annotated[
-            OAuthFlowsModel | dict[str, dict[str, Any]],
+            "OAuthFlowsModel | dict[str, dict[str, Any]]",
             Doc(
                 """
                 The dictionary of OAuth2 flows.
                 """
             ),
-        ] = OAuthFlowsModel(),
+        ] = None,
         scheme_name: Annotated[
             str | None,
             Doc(
@@ -393,6 +394,11 @@ class OAuth2(SecurityBase):
             ),
         ] = True,
     ):
+        from pboot.openapi.models import OAuth2 as OAuth2Model
+        from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
+
+        if flows is None:
+            flows = OAuthFlowsModel()
         self.model = OAuth2Model(
             flows=cast(OAuthFlowsModel, flows), description=description
         )
@@ -515,6 +521,8 @@ class OAuth2PasswordBearer(OAuth2):
             ),
         ] = None,
     ):
+        from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
+
         if not scopes:
             scopes = {}
         flows = OAuthFlowsModel(
@@ -620,6 +628,8 @@ class OAuth2AuthorizationCodeBearer(OAuth2):
             ),
         ] = True,
     ):
+        from pboot.openapi.models import OAuthFlows as OAuthFlowsModel
+
         if not scopes:
             scopes = {}
         flows = OAuthFlowsModel(

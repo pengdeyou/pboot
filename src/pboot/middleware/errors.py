@@ -21,7 +21,6 @@ from starlette.requests import Request
 from starlette.types import Receive, Scope, Send
 
 from pboot.middleware.exceptions import _RESPONSE_STARTED_KEY
-from pboot.telemetry._asgi import _exception
 
 
 class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
@@ -32,7 +31,9 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
             try:
                 await self.app(scope, receive, send)
             except Exception as exc:
-                _exception(scope=scope, exc=exc)
+                from pboot.telemetry import _asgi
+
+                _asgi._exception(scope=scope, exc=exc)
                 raise
             return
 
@@ -44,7 +45,10 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
             await self.app(scope, receive, send)
         except Exception as exc:
             # 走到这里说明里层没有处理器接手：先记遥测，再走 500 分支。
-            _exception(scope=scope, exc=exc)
+            # 遥测模块会拉起 opentelemetry，正常路径上不该付这个钱，所以按需导入。
+            from pboot.telemetry import _asgi
+
+            _asgi._exception(scope=scope, exc=exc)
             request = Request(scope)
             if self.debug:
                 response = await run_in_threadpool(self.debug_response, request, exc)

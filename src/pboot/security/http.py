@@ -1,6 +1,6 @@
 import binascii
 from base64 import b64decode
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from annotated_doc import Doc
 from pydantic import BaseModel
@@ -8,10 +8,11 @@ from starlette.requests import HTTPConnection
 from starlette.status import HTTP_401_UNAUTHORIZED
 
 from pboot.exceptions import HTTPException
-from pboot.openapi.models import HTTPBase as HTTPBaseModel
-from pboot.openapi.models import HTTPBearer as HTTPBearerModel
 from pboot.security.base import SecurityBase
 from pboot.security.utils import get_authorization_scheme_param
+
+if TYPE_CHECKING:
+    from pboot.openapi.models import HTTPBase as HTTPBaseModel
 
 
 class HTTPBasicCredentials(BaseModel):
@@ -68,7 +69,7 @@ class HTTPAuthorizationCredentials(BaseModel):
 
 
 class HTTPBase(SecurityBase):
-    model: HTTPBaseModel
+    model: "HTTPBaseModel"
 
     def __init__(
         self,
@@ -78,6 +79,8 @@ class HTTPBase(SecurityBase):
         description: str | None = None,
         auto_error: bool = True,
     ):
+        from pboot.openapi.models import HTTPBase as HTTPBaseModel
+
         self.model = HTTPBaseModel(scheme=scheme, description=description)
         self.scheme_name = scheme_name or self.__class__.__name__
         self.auto_error = auto_error
@@ -192,6 +195,8 @@ class HTTPBasic(HTTPBase):
             ),
         ] = True,
     ):
+        from pboot.openapi.models import HTTPBase as HTTPBaseModel
+
         self.model = HTTPBaseModel(scheme="basic", description=description)
         self.scheme_name = scheme_name or self.__class__.__name__
         self.realm = realm
@@ -299,6 +304,8 @@ class HTTPBearer(HTTPBase):
             ),
         ] = True,
     ):
+        from pboot.openapi.models import HTTPBearer as HTTPBearerModel
+
         self.model = HTTPBearerModel(bearerFormat=bearerFormat, description=description)
         self.scheme_name = scheme_name or self.__class__.__name__
         self.auto_error = auto_error
@@ -402,6 +409,8 @@ class HTTPDigest(HTTPBase):
             ),
         ] = True,
     ):
+        from pboot.openapi.models import HTTPBase as HTTPBaseModel
+
         self.model = HTTPBaseModel(scheme="digest", description=description)
         self.scheme_name = scheme_name or self.__class__.__name__
         self.auto_error = auto_error

@@ -11,7 +11,7 @@ from typing_extensions import deprecated
 
 from pboot.concurrency import _DependencyConcurrency
 from pboot.exceptions import PbootDeprecationWarning
-from pboot.openapi.models import Example
+from pboot.openapi._types import Example
 
 from ._compat import Undefined
 from .datastructures import _Unset

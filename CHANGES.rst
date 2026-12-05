@@ -322,6 +322,33 @@ Unreleased
     slash redirects, HEAD, OPTIONS, an included router prefix and an unknown
     path — matching the previous build line for line.
 
+-   Performance, nineteenth pass, on start-up time. ``import pboot`` used to
+    load four things nothing needs before the first request. ``openapi.models``
+    builds forty pydantic models the moment it is imported (157 ms of the
+    profile, plus ``email_validator`` for ``EmailStr``); only four cheap names
+    in it — ``Example``, ``ParameterInType``, ``SecuritySchemeType`` and
+    ``APIKeyIn`` — were actually imported eagerly, so those moved to a new
+    ``pboot.openapi._types`` module, the security classes import the models
+    inside ``__init__``, and ``OAuth2``'s ``flows`` default became ``None``
+    instead of an ``OAuthFlowsModel()`` instance built at class creation.
+    ``openapi.utils`` and ``openapi.docs`` are imported from ``Pboot.openapi()``
+    and the documentation routes now. ``pboot.templating`` became a facade over
+    ``pboot._templating_impl`` so jinja2 (40 ms) is loaded on first use, with
+    ``jinja_environment`` a lazy descriptor; ``jinja2`` is not in
+    ``sys.modules`` after ``import pboot`` any more. ``telemetry._api`` keeps
+    its OpenTelemetry annotations as strings and creates the context key on
+    first use, ``NativeTelemetry`` is built on first request, and the CLI's
+    ``click`` dependency is behind the package ``__getattr__``, as are
+    ``itsdangerous`` (sessions) and the template helpers. Import of
+    ``Pboot`` costs 794–895 ms before and 468–516 ms after in the same
+    process A/B on a 16 core box under load 9–12 (four interleaved pairs of
+    ten runs each, ``-41%`` to ``-42%``); what is left is pydantic 190 ms,
+    starlette and its dependencies 90 ms, and Pboot's own 31k lines. Nothing
+    is deferred that changes behaviour: 391 tests green, the body and
+    parameter snapshots byte identical, and ``/openapi.json``, ``/docs``,
+    ``/redoc``, every security scheme, the template helpers and
+    ``python -m pboot --help`` all checked by hand.
+
 Version 4.3.2
 -------------
 

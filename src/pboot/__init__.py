@@ -5,10 +5,11 @@ Flask-style application API: application contexts, sessions, templates,
 blueprints, signals, a test client and a command line interface.
 """
 
+import sys
+
 from starlette import status as status
 
 from . import app as app
-from . import cli as cli
 from . import json as json
 from . import logging as logging
 from . import sansio as sansio
@@ -67,14 +68,37 @@ from .signals import request_tearing_down as request_tearing_down
 from .signals import template_rendered as template_rendered
 from .sse import EventSourceResponse as EventSourceResponse
 from .sse import ServerSentEvent as ServerSentEvent
-from .templating import Jinja2Templates as Jinja2Templates
-from .templating import render_template as render_template
-from .templating import render_template_string as render_template_string
-from .templating import stream_template as stream_template
-from .templating import stream_template_string as stream_template_string
 from .views import MethodView as MethodView
 from .views import View as View
 from .websockets import WebSocket as WebSocket
 from .websockets import WebSocketDisconnect as WebSocketDisconnect
 from .wrappers import Request as Request
 from .wrappers import Response as Response
+
+# 模板相关名字惰性导出：jinja2 只在真正用模板时才导入（约 40 ms 的启动开销）
+_LAZY_MODULE_EXPORTS = frozenset({"cli"})
+_LAZY_TEMPLATING_EXPORTS = frozenset(
+    {
+        "Jinja2Templates",
+        "render_template",
+        "render_template_string",
+        "stream_template",
+        "stream_template_string",
+    }
+)
+
+
+def __getattr__(name: str) -> object:
+    if name in _LAZY_MODULE_EXPORTS:
+        import importlib
+
+        value = importlib.import_module(f".{name}", __name__)
+        sys.modules[__name__].__dict__[name] = value
+        return value
+    if name in _LAZY_TEMPLATING_EXPORTS:
+        from . import templating
+
+        value = getattr(templating, name)
+        sys.modules[__name__].__dict__[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

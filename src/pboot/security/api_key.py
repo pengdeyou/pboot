@@ -1,25 +1,29 @@
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from annotated_doc import Doc
 from starlette.exceptions import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.status import HTTP_401_UNAUTHORIZED
 
-from pboot.openapi.models import APIKey, APIKeyIn
 from pboot.security.base import SecurityBase
+
+if TYPE_CHECKING:
+    from pboot.openapi.models import APIKey, APIKeyIn
 
 
 class APIKeyBase(SecurityBase):
-    model: APIKey
+    model: "APIKey"
 
     def __init__(
         self,
-        location: APIKeyIn,
+        location: "APIKeyIn",
         name: str,
         description: str | None,
         scheme_name: str | None,
         auto_error: bool,
     ):
+        from pboot.openapi.models import APIKey
+
         self.auto_error = auto_error
 
         self.model = APIKey(
@@ -132,6 +136,8 @@ class APIKeyQuery(APIKeyBase):
             ),
         ] = True,
     ):
+        from pboot.openapi._types import APIKeyIn
+
         super().__init__(
             location=APIKeyIn.query,
             name=name,
@@ -220,6 +226,8 @@ class APIKeyHeader(APIKeyBase):
             ),
         ] = True,
     ):
+        from pboot.openapi._types import APIKeyIn
+
         super().__init__(
             location=APIKeyIn.header,
             name=name,
@@ -308,6 +316,8 @@ class APIKeyCookie(APIKeyBase):
             ),
         ] = True,
     ):
+        from pboot.openapi._types import APIKeyIn
+
         super().__init__(
             location=APIKeyIn.cookie,
             name=name,

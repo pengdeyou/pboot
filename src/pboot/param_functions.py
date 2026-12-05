@@ -9,7 +9,7 @@ from typing_extensions import deprecated
 from pboot import params
 from pboot._compat import Undefined
 from pboot.datastructures import _Unset
-from pboot.openapi.models import Example
+from pboot.openapi._types import Example
 
 
 def Path(  # noqa: N802

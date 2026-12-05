@@ -26,6 +26,9 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+if t.TYPE_CHECKING:
+    from .templating import DispatchingJinjaLoader, Environment
+
 from .config import Config
 from .ctx import AppContext, _cv_app
 from .helpers import make_response, redirect
@@ -39,7 +42,6 @@ from .signals import (
     request_started,
     request_tearing_down,
 )
-from .templating import DispatchingJinjaLoader, Environment
 from .wrappers import Request as PbootRequest
 from .wrappers import Response as PbootResponse
 
@@ -525,6 +527,21 @@ def _add_vary(headers: MutableHeaders, value: str) -> None:
     headers["vary"] = value
 
 
+class _LazyJinjaEnvironment:
+    """``jinja_environment`` 的惰性描述符。
+
+    直接写 ``jinja_environment = Environment`` 会在建类时拉起 jinja2（约 40 ms），
+    而模板只有真的渲染时才需要。子类照旧可以直接覆盖这个属性。
+    """
+
+    __slots__ = ()
+
+    def __get__(self, obj: object, objtype: type | None = None) -> type:
+        from .templating import Environment
+
+        return Environment
+
+
 class PbootCompatMixin:
     """The Flask-style application API.
 
@@ -589,7 +606,7 @@ class PbootCompatMixin:
     response_class: t.ClassVar[t.Any] = PbootResponse
 
     #: The Jinja environment class used to render templates.
-    jinja_environment: t.ClassVar[type[Environment]] = Environment
+    jinja_environment: t.ClassVar[type[t.Any]] = _LazyJinjaEnvironment()
 
     #: The default options passed to the Jinja environment.
     jinja_options: t.ClassVar[dict[str, t.Any]] = {}
@@ -778,6 +795,8 @@ class PbootCompatMixin:
             "loader": self.create_global_jinja_loader(),
             "autoescape": self.select_jinja_autoescape(),
         }
+        from .templating import Environment
+
         env = Environment(t.cast("Pboot", self), **options)
         env.globals.update(
             url_for=url_for,
@@ -791,6 +810,8 @@ class PbootCompatMixin:
 
     def create_global_jinja_loader(self) -> DispatchingJinjaLoader:
         """Create the loader that looks in the app and blueprint folders."""
+        from .templating import DispatchingJinjaLoader
+
         return DispatchingJinjaLoader(t.cast("Pboot", self))
 
     def select_jinja_autoescape(self) -> t.Callable[[str | None], bool]:

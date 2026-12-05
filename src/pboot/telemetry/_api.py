@@ -2,20 +2,21 @@ from collections.abc import Callable, Iterator, MutableMapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field
 from time import time_ns
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from annotated_doc import Doc
-from opentelemetry import context as otel_context
-from opentelemetry._logs import Logger, LoggerProvider, SeverityNumber
-from opentelemetry.context import Context
-from opentelemetry.metrics import MeterProvider
-from opentelemetry.trace import Span, StatusCode, Tracer, TracerProvider
 from starlette.exceptions import HTTPException, WebSocketException
 from starlette.requests import Request
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from typing_extensions import TypedDict
 
 from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError
+
+if TYPE_CHECKING:
+    from opentelemetry._logs import Logger, LoggerProvider
+    from opentelemetry.context import Context
+    from opentelemetry.metrics import MeterProvider
+    from opentelemetry.trace import Span, Tracer, TracerProvider
 
 _HTTP_METHODS = frozenset(
     {
@@ -42,15 +43,15 @@ class TelemetryConfig(TypedDict, total=False):
     """
 
     tracer_provider: Annotated[
-        TracerProvider | None,
+        "TracerProvider | None",
         Doc("Use this provider instead of the global tracer provider."),
     ]
     meter_provider: Annotated[
-        MeterProvider | None,
+        "MeterProvider | None",
         Doc("Use this provider instead of the global meter provider."),
     ]
     logger_provider: Annotated[
-        LoggerProvider | None,
+        "LoggerProvider | None",
         Doc("Use this provider instead of the global logger provider."),
     ]
     tracing: Annotated[
@@ -117,10 +118,10 @@ class TelemetryData:
 
 @dataclass(kw_only=True)
 class _RequestTelemetry:
-    span: Span | None
+    span: "Span | None"
     span_method: str
-    tracer: Tracer | None = None
-    logger: Logger | None = None
+    tracer: "Tracer | None" = None
+    logger: "Logger | None" = None
     route: str | None = None
     status_code: int | None = None
     data: TelemetryData | None = field(default_factory=TelemetryData)
@@ -128,16 +129,33 @@ class _RequestTelemetry:
     _exceptions: list[BaseException] = field(default_factory=list, repr=False)
 
 
-_REQUEST_TELEMETRY_KEY = otel_context.create_key("pboot.request")
+_REQUEST_TELEMETRY_KEY: object | None = None
 _NO_OPERATION = nullcontext()
 
 
-def _get_request_telemetry(context: Context | None = None) -> _RequestTelemetry | None:
-    value = otel_context.get_value(_REQUEST_TELEMETRY_KEY, context)
+def _request_key() -> object:
+    """OpenTelemetry 的 context key。
+
+    opentelemetry 的导入要 30 ms 上下，而 ``import pboot`` 时几乎用不到；key 在第一次
+    真正处理带遥测的请求时才创建。
+    """
+    global _REQUEST_TELEMETRY_KEY
+    key = _REQUEST_TELEMETRY_KEY
+    if key is None:
+        from opentelemetry import context as otel_context
+
+        key = _REQUEST_TELEMETRY_KEY = otel_context.create_key("pboot.request")
+    return key
+
+
+def _get_request_telemetry(context: "Context | None" = None) -> _RequestTelemetry | None:
+    from opentelemetry import context as otel_context
+
+    value = otel_context.get_value(_request_key(), context)
     return value if isinstance(value, _RequestTelemetry) else None
 
 
-def get_telemetry_data(context: Context | None = None) -> TelemetryData | None:
+def get_telemetry_data(context: "Context | None" = None) -> TelemetryData | None:
     """Read local Pboot data from an OpenTelemetry context.
 
     Defaults to the current context. Log processors can pass `record.context`.
@@ -160,6 +178,8 @@ def _validation_failed(
             request_telemetry.data.body = exc.body
         request_telemetry.data.errors = exc.errors()
     if request_telemetry.logger is not None:
+        from opentelemetry._logs import SeverityNumber
+
         attributes: dict[str, Any] = {"pboot.validation.error_count": len(exc.errors())}
         if request_telemetry.route is not None:
             attributes["http.route"] = request_telemetry.route
@@ -247,6 +267,8 @@ def _traced_operation(
                 )
                 and not _normal_websocket_disconnect(exc)
             ):
+                from opentelemetry.trace import StatusCode
+
                 span.set_attribute("error.type", _exception_type(exc))
                 span.set_status(StatusCode.ERROR)
             raise
