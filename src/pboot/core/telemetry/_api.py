@@ -4,11 +4,11 @@ from dataclasses import dataclass, field
 from time import time_ns
 from typing import TYPE_CHECKING, Annotated, Any
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.kernel.exceptions import HTTPException, WebSocketException
 from pboot.kernel.requests import Request
 from pboot.kernel.websockets import WebSocket, WebSocketDisconnect
-from typing_extensions import TypedDict
+from pboot.typing import TypedDict
 
 from pboot.core.exceptions import RequestValidationError, WebSocketRequestValidationError
 

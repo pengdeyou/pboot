@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterable, Mapping
 from typing import Annotated, Any, Literal, Optional, Union
 
 from pboot.validator import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
-from typing_extensions import deprecated as typing_deprecated
+from pboot.typing import deprecated as typing_deprecated
 
 from pboot.core._compat import with_info_plain_validator_function
 from pboot.core._internal.logger import logger

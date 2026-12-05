@@ -53,7 +53,7 @@ from pboot.kernel.datastructures import (
 from pboot.kernel.requests import HTTPConnection, Request
 from pboot.kernel.responses import Response
 from pboot.kernel.websockets import WebSocket
-from typing_inspection.typing_objects import is_typealiastype
+from pboot.typing.inspection.typing_objects import is_typealiastype
 
 from pboot.core import params
 from pboot.core._compat import (

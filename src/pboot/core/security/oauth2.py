@@ -1,6 +1,6 @@
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.kernel.requests import HTTPConnection
 from pboot.kernel.status import HTTP_401_UNAUTHORIZED
 

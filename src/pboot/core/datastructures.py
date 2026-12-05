@@ -1,7 +1,7 @@
 from collections.abc import Callable, Mapping
 from typing import Annotated, Any, BinaryIO, TypeVar, cast
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import GetJsonSchemaHandler
 from pboot.kernel.datastructures import URL as URL  # noqa: F401
 from pboot.kernel.datastructures import Address as Address  # noqa: F401

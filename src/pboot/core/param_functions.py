@@ -2,9 +2,9 @@ import re
 from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Literal
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import AliasChoices, AliasPath, Discriminator
-from typing_extensions import deprecated
+from pboot.typing import deprecated
 
 from pboot.core import params
 from pboot.core._compat import Undefined

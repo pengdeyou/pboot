@@ -35,7 +35,7 @@ from enum import Enum, IntEnum
 from typing import Annotated, Any, Literal, Protocol, TypeVar, cast
 
 import anyio
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from anyio.abc import ObjectReceiveStream
 from pboot.kernel import routing
 from pboot.kernel._exception_handler import wrap_app_handling_exceptions
@@ -59,7 +59,7 @@ from pboot.kernel.routing import Mount as Mount  # noqa
 from pboot.kernel.staticfiles import StaticFiles
 from pboot.kernel.types import AppType, ASGIApp, Lifespan, Receive, Scope, Send
 from pboot.kernel.websockets import WebSocket
-from typing_extensions import deprecated
+from pboot.typing import deprecated
 
 from pboot.core import params
 from pboot.core._compat import ModelField, Undefined, lenient_issubclass

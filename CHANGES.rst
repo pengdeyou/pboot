@@ -1,3 +1,20 @@
+Version 6.1.0
+-------------
+
+-   Fewer dependencies. ``typing-extensions``, ``typing-inspection``,
+    ``annotated-doc`` and ``annotated-types`` now come from
+    ``pboot-typing>=1.1.0``, which vendors them as ``pboot.typing``,
+    ``pboot.typing.inspection``, ``pboot.typing.doc`` and
+    ``pboot.typing.annotated_types``. ``python-multipart`` is gone: the kernel
+    parses forms itself. ``blinker`` is gone: ``pboot.core._signals``
+    implements the four operations the framework needs. Nothing in the public
+    API moved.
+-   ``opentelemetry-api`` is now the ``pboot[otel]`` extra. Only an application
+    that configures ``telemetry=`` needs it, and ``import pboot`` no longer
+    pays for it.
+-   What is left: ``anyio``, ``click``, ``itsdangerous``, ``httpx2`` and
+    ``pydantic-core`` (version-pinned, it is a Rust extension).
+
 Version 6.0.0
 -------------
 

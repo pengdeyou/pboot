@@ -9,7 +9,7 @@ from enum import Enum
 from typing import Any
 
 from pboot.validator import AnyUrl
-from typing_extensions import TypedDict
+from pboot.typing import TypedDict
 
 
 class Example(TypedDict, total=False):

@@ -1,8 +1,8 @@
 from typing import Annotated
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import ConfigDict, NonNegativeInt, TypeAdapter, with_config
-from typing_extensions import TypedDict
+from pboot.typing import TypedDict
 
 
 @with_config(ConfigDict(strict=True, extra="forbid"))

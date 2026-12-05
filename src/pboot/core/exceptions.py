@@ -1,7 +1,7 @@
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, TypedDict
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import BaseModel, create_model
 from pboot.kernel.exceptions import HTTPException as StarletteHTTPException
 from pboot.kernel.exceptions import WebSocketException as StarletteWebSocketException

@@ -11,7 +11,7 @@ import typing as t
 from pboot.core._internal.importer import import_string
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    import typing_extensions as te
+    import pboot.typing as te
 
     from .app import Pboot
 

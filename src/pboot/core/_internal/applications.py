@@ -4,7 +4,7 @@ from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from enum import Enum
 from typing import Annotated, Any, Literal, TypeVar
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.kernel.applications import Starlette
 from pboot.kernel.datastructures import State
 from pboot.kernel.exceptions import HTTPException
@@ -14,7 +14,7 @@ from pboot.kernel.requests import Request
 from pboot.kernel.responses import HTMLResponse, JSONResponse, Response
 from pboot.kernel.routing import BaseRoute
 from pboot.kernel.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope, Send
-from typing_extensions import deprecated
+from pboot.typing import deprecated
 
 from pboot.core import routing
 from pboot.core._internal.body_limit import AppBodyLimitMiddleware

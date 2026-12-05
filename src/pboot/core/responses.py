@@ -8,7 +8,7 @@ from pboot.kernel.responses import PlainTextResponse as PlainTextResponse  # noq
 from pboot.kernel.responses import RedirectResponse as RedirectResponse  # noqa
 from pboot.kernel.responses import Response as Response  # noqa
 from pboot.kernel.responses import StreamingResponse as StreamingResponse  # noqa
-from typing_extensions import deprecated
+from pboot.typing import deprecated
 
 from pboot.core.exceptions import PbootDeprecationWarning
 from pboot.core.sse import EventSourceResponse as EventSourceResponse  # noqa

@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pboot.validator import AliasChoices, AliasPath, Discriminator
 from pboot.validator.fields import FieldInfo
-from typing_extensions import deprecated
+from pboot.typing import deprecated
 
 from pboot.core.concurrency import _DependencyConcurrency
 from pboot.core.exceptions import PbootDeprecationWarning

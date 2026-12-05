@@ -1,9 +1,9 @@
 from collections.abc import Callable
 from typing import Annotated, Any
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.kernel.background import BackgroundTasks as StarletteBackgroundTasks
-from typing_extensions import ParamSpec
+from pboot.typing import ParamSpec
 
 from pboot.core.telemetry._api import _operation
 

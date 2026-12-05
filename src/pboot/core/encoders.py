@@ -18,7 +18,7 @@ from types import GeneratorType
 from typing import Annotated, Any
 from uuid import UUID
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import BaseModel
 from pboot.validator.networks import AnyUrl, NameEmail
 from pboot.validator.types import SecretBytes, SecretStr

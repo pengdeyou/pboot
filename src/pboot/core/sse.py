@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import AfterValidator, BaseModel, Field, model_validator
 from pboot.kernel.responses import StreamingResponse
 

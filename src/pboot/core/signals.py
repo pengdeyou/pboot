@@ -6,7 +6,7 @@ specific events happen.
 
 from __future__ import annotations
 
-from blinker import Namespace
+from pboot.core._signals import Namespace
 
 # This namespace is only for signals provided by Pboot itself.
 _signals = Namespace()

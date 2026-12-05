@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "6.0.0"
+version = "6.1.0"
 description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -27,20 +27,14 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "pboot-kernel>=2.0.0",
+    "pboot-kernel>=3.0.0",
+    "pboot-typing>=1.0.0",
     "anyio>=4.1.0",
-    "pboot-validator>=2.0.0",
-    "typing-extensions>=4.8.0",
-    "typing-inspection>=0.4.2",
-    "annotated-doc>=0.0.2",
-    "opentelemetry-api>=1.44.0",
+    "pboot-validator>=2.2.0",
     "pboot-view>=4.0.0",
     "itsdangerous>=2.2.0",
     "click>=8.1.3",
-    "blinker>=1.9.0",
     "httpx2>=2.0.0",
-    # 表单与文件上传要用，和 Flask 一样开箱即用
-    "python-multipart>=0.0.18",
 ]
 
 keywords = [
@@ -60,6 +54,8 @@ standard = [
     "email-validator>=2.0.0",
 ]
 dotenv = ["python-dotenv"]
+# 只有配置了 telemetry 的应用才需要它，默认不装
+otel = ["opentelemetry-api>=1.44.0"]
 
 [project.urls]
 Homepage = "https://gitee.com/pboot-org/pboot"

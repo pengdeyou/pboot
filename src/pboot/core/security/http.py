@@ -2,7 +2,7 @@ import binascii
 from base64 import b64decode
 from typing import TYPE_CHECKING, Annotated
 
-from annotated_doc import Doc
+from pboot.typing.doc import Doc
 from pboot.validator import BaseModel
 from pboot.kernel.requests import HTTPConnection
 from pboot.kernel.status import HTTP_401_UNAUTHORIZED

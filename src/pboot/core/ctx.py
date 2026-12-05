@@ -16,7 +16,7 @@ from types import TracebackType
 from .signals import appcontext_popped, appcontext_pushed
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    import typing_extensions as te
+    import pboot.typing as te
 
     from .app import Pboot
     from .sessions import SessionMixin
