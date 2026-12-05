@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "6.4.0"
+version = "6.4.1"
 description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -27,7 +27,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "pboot-kernel>=3.2.0",
+    "pboot-kernel>=3.3.0",
     "pboot-typing>=1.1.0",
     "pboot-aio>=4.16.1",
     "pboot-validator>=2.2.0",

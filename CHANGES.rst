@@ -1,3 +1,11 @@
+Version 6.4.1
+-------------
+
+-   ``pboot-kernel`` floor raised to ``3.3.0``. 6.4.0 was uploaded with
+    ``pboot-kernel>=3.2.0``, which would let pip resolve the AnyIO-based kernel
+    next to ``pboot-aio>=4.16.1``; 3.3.0 is the first kernel release that
+    imports ``pboot.aio``. No code changes.
+
 Version 6.4.0
 -------------
 
