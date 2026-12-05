@@ -82,6 +82,10 @@ class FastExceptionMiddleware(ExceptionMiddleware):
             # 复用的异常实例会跨请求累积 traceback，处理完就摘掉。
             exc.__traceback__ = None
 
+#: 写进 scope 的"响应是否已开始"标记，跨中间件读取。
+_RESPONSE_STARTED_KEY = "pboot.response_started"
+
+
 class ExceptionExitStackMiddleware(FastExceptionMiddleware):
     """``FastExceptionMiddleware`` 与 ``AsyncExitStackMiddleware`` 合并成一层。
 
@@ -102,6 +106,11 @@ class ExceptionExitStackMiddleware(FastExceptionMiddleware):
     ) -> None:
         super().__init__(app, handlers=handlers, debug=debug)
         self.context_name = context_name
+        # 处理器表每请求都要写进 scope，元组本身注册期就能定好，别每次现拼。
+        self._scope_handlers = (
+            self._exception_handlers,
+            self._status_handlers,
+        )
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket"):
@@ -110,16 +119,20 @@ class ExceptionExitStackMiddleware(FastExceptionMiddleware):
 
         exception_handlers = self._exception_handlers
         status_handlers = self._status_handlers
-        scope["starlette.exception_handlers"] = (exception_handlers, status_handlers)
+        scope["starlette.exception_handlers"] = self._scope_handlers
 
         stack_key = self.context_name
         scope[stack_key] = None
         response_started = False
+        # 顺手把"响应已开始"写进 scope：外层 ServerErrorTelemetryMiddleware
+        # 直接读这个键，就不必再包一层 send 了。
+        started_key = _RESPONSE_STARTED_KEY
 
         async def sender(message: Message) -> None:
             nonlocal response_started
             if message["type"] == "http.response.start":
                 response_started = True
+                scope[started_key] = True
             await send(message)
 
         try:

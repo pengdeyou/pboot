@@ -236,6 +236,27 @@ Unreleased
     Single core: ``/json`` 9.9 → 9.3 µs, ``POST /echo`` 67.8 → 66.3 µs.
     ``tests/test_core_middleware.py`` pins both modes.
 
+-   Performance, fifteenth pass, aimed at what was left of the request path
+    once the framework's own layers were down to two. Spans used to be started
+    through ``_operation()``, which looks the request up in the OpenTelemetry
+    context on every call — even when the application has no telemetry at all,
+    which was the case for most requests; the handler now reads
+    ``scope["pboot.telemetry"]`` first and skips the lookup when it is empty
+    (``_operation_for()``). The effective-route lookup that both ``matches()``
+    and ``handle()`` run allocated an empty dict per call when no included
+    router was in play. A static route hit no longer goes through
+    ``handle()``, whose only remaining job there is a method check the index
+    has already done, so that call is skipped too; the exception middleware
+    publishes "response started" through the scope instead of wrapping
+    ``send`` a second time, and the handler for routes with no parameter, no
+    body and no response model is compiled as a straight line instead of
+    branching on the same registration-time constants on every request.
+    Single core, alternating A/B: ``/json`` 14.8 → 11.7 µs on the first four
+    items, another 1.3 µs from the straight-line handler and 0.9 µs from the
+    single ``send`` wrapper. ``tests/`` is 391 green, and the 24 body shapes
+    plus the 29 parameter shapes still match the recorded baseline byte for
+    byte.
+
 Version 4.3.2
 -------------
 

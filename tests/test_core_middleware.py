@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from pboot import Pboot
@@ -166,3 +168,53 @@ def test_flask_context_on_keeps_the_compat_wrapper():
     with TestClient(app) as client:
         assert client.get("/x").json() == {"ok": True}
     assert calls == ["before"]
+
+def test_operation_for_skips_the_otel_lookup_without_telemetry(monkeypatch):
+    """没有遥测时不该去查 OTel 上下文（那是每请求一次 contextvars 查询）。"""
+    from pboot.telemetry import _api
+
+    calls = []
+    monkeypatch.setattr(
+        _api, "_get_request_telemetry", lambda *a, **k: calls.append(1) or None
+    )
+
+    with _api._operation_for(None, name="serialization"):
+        pass
+
+    assert calls == []
+
+
+def test_exactly_one_response_start_per_request():
+    """外层中间件不再包 send（改为读 scope 标记），确认没有多发一条 start。"""
+    app = Pboot(flask_context=False)
+
+    @app.get("/x")
+    async def x():
+        return {"ok": True}
+
+    @app.get("/boom")
+    async def boom():
+        raise ValueError("boom")
+
+    messages = []
+
+    async def send(message):
+        messages.append(message["type"])
+
+    stack = app.build_middleware_stack()
+    from tools.bench_hot_path import make_scope
+
+    for path in ("/x", "/boom", "/missing"):
+        messages.clear()
+        scope = make_scope(path, "GET")
+        scope["app"] = app
+
+        async def receive():
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        try:
+            asyncio.run(stack(scope, receive, send))
+        except ValueError:
+            pass
+        assert messages.count("http.response.start") == 1, (path, messages)
+        assert messages[-1] == "http.response.body"

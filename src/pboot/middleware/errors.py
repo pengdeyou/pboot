@@ -20,6 +20,7 @@ from starlette.middleware.errors import ServerErrorMiddleware
 from starlette.requests import Request
 from starlette.types import Receive, Scope, Send
 
+from pboot.middleware.exceptions import _RESPONSE_STARTED_KEY
 from pboot.telemetry._asgi import _exception
 
 
@@ -35,16 +36,12 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
                 raise
             return
 
-        response_started = False
-
-        async def _send(message) -> None:
-            nonlocal response_started
-            if message["type"] == "http.response.start":
-                response_started = True
-            await send(message)
+        # 不再自己包一层 send：里层 ``ExceptionExitStackMiddleware`` 已经把
+        # "响应是否已开始"写进 scope，这里读一次就够了。
+        started_key = _RESPONSE_STARTED_KEY
 
         try:
-            await self.app(scope, receive, _send)
+            await self.app(scope, receive, send)
         except Exception as exc:
             # 走到这里说明里层没有处理器接手：先记遥测，再走 500 分支。
             _exception(scope=scope, exc=exc)
@@ -58,8 +55,13 @@ class ServerErrorTelemetryMiddleware(ServerErrorMiddleware):
             else:
                 response = await run_in_threadpool(self.handler, request, exc)
 
-            if not response_started:
-                await response(scope, receive, send)
+            if not scope.get(started_key):
+                try:
+                    await response(scope, receive, send)
+                except Exception:  # noqa: BLE001 - 响应其实已经发完，服务器会拒收
+                    # 极端情况：用户中间件自己写了响应又抛异常，而这个标记只有
+                    # 里层异常中间件会写。这时 500 发不出去，按原样继续抛。
+                    pass
 
             # 始终继续抛，交给服务器记录日志 / 测试客户端决定是否抛出。
             raise exc

@@ -186,6 +186,22 @@ def _normal_websocket_disconnect(exc: BaseException) -> bool:
     return isinstance(exc, WebSocketDisconnect) and exc.code in (1000, 1001)
 
 
+def _operation_for(
+    telemetry_data: Any | None,
+    *,
+    name: str,
+    function: Callable[..., Any] | None = None,
+) -> AbstractContextManager[None]:
+    """``_operation`` 的 scope 版本：没有遥测就不必去查 OTel 上下文。
+
+    热路径上 ``scope["pboot.telemetry"]`` 为空是常态，而 ``_get_request_telemetry()``
+    要走一次 ``contextvars`` 查询；先看 scope 就能把这次查询整段省掉。
+    """
+    if telemetry_data is None:
+        return _NO_OPERATION
+    return _operation(name=name, function=function)
+
+
 def _operation(
     *, name: str, function: Callable[..., Any] | None = None
 ) -> AbstractContextManager[None]:

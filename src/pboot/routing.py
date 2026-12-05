@@ -109,6 +109,7 @@ from pboot.sse import (
 )
 from pboot.telemetry._api import (
     _operation,
+    _operation_for,
     _route_selected,
     _run_sync_endpoint,
     _validation_failed,
@@ -860,7 +861,9 @@ def get_request_handler(
             errors = _EMPTY_ERRORS
             body: Any = Undefined
             if solve_params:
-                with _operation(name="dependencies", function=endpoint):
+                with _operation_for(
+                    telemetry_data, name="dependencies", function=endpoint
+                ):
                     values, errors = solve_param_fields(request, *param_specs)  # ty: ignore[not-iterable]
                     if read_body:
                         body = await _read_json_body(
@@ -924,7 +927,9 @@ def get_request_handler(
             if isinstance(raw_response, Response):
                 return raw_response
 
-            with _operation(name="serialization", function=endpoint):
+            with _operation_for(
+                telemetry_data, name="serialization", function=endpoint
+            ):
                 if serialize is None:
                     # 没有返回注解：直接按 JSONResponse 的参数编码一次，失败再
                     # 退回 jsonable_encoder（datetime/Decimal/ORM 对象等）。
@@ -945,6 +950,40 @@ def get_request_handler(
             if not body_allowed:
                 response.body = b""
             return response
+
+        if not solve_params and is_coroutine and serialize is None:
+            # 无参数、无 body、无响应模型：上面那个 lean_app 里的 if 有一半是
+            # 注册期就能定下来的常量，这里直接摊平成一条直线，省掉每请求十几次
+            # 真假判断、一次 ``**{}`` 解包和空 values/errors 的搬运。
+            async def lean_app_plain(request: Request) -> Response:
+                telemetry_data = _scope_telemetry_data(request.scope)
+                if telemetry_data is None:
+                    raw_response = await endpoint()  # ty: ignore[call-arg]
+                else:
+                    telemetry_data.request = request
+                    telemetry_data.values = _EMPTY_VALUES
+                    telemetry_data.errors = _EMPTY_ERRORS
+                    with _operation(name="endpoint", function=endpoint):
+                        raw_response = await endpoint()  # ty: ignore[call-arg]
+                if isinstance(raw_response, Response):
+                    return raw_response
+                content = _encode_json_fast(raw_response)
+                if content is None:
+                    content = _encode_json_fast(jsonable_encoder(raw_response))
+                    if content is None:
+                        return actual_response_class(
+                            jsonable_encoder(raw_response), **static_response_kwargs
+                        )
+                response: Response = _FastJSONResponse(
+                    content, static_status_code, static_background
+                )
+                if not body_allowed:
+                    response.body = b""
+                return response
+
+            lean_app_plain._pboot_lean = "plain"  # ty: ignore[unresolved-attribute]
+            lean_app_plain._pboot_needs_stacks = False  # ty: ignore[unresolved-attribute]
+            return lean_app_plain
 
         # 这三条精简路径都不碰 solve_dependencies / _solve_generator，全库只有
         # 它们会读 pboot_inner_astack / pboot_function_astack，所以两个
@@ -1061,7 +1100,9 @@ def get_request_handler(
                 telemetry_data.values = solved_result.values
                 telemetry_data.errors = solved_result.errors
         else:
-            with _operation(name="dependencies", function=dependant.call):
+            with _operation_for(
+                telemetry_data, name="dependencies", function=dependant.call
+            ):
                 solved_result = await solve_dependencies(
                     request=request,
                     dependant=dependant,
@@ -1320,7 +1361,11 @@ def get_request_handler(
                         # 绝大多数接口直接返回 dict/list，走一遍 jsonable_encoder
                         # 再让 JSONResponse 重新 dumps 是白跑的：先按同一套参数
                         # 序列化一次，成功就直接用 bytes 建 Response。
-                        with _operation(name="serialization", function=dependant.call):
+                        with _operation_for(
+                            telemetry_data,
+                            name="serialization",
+                            function=dependant.call,
+                        ):
                             body = _encode_json_fast(raw_response)
                         if body is not None:
                             response = Response(
@@ -1329,7 +1374,11 @@ def get_request_handler(
                                 **response_args,
                             )
                     if response is None:
-                        with _operation(name="serialization", function=dependant.call):
+                        with _operation_for(
+                            telemetry_data,
+                            name="serialization",
+                            function=dependant.call,
+                        ):
                             content = await serialize_response(
                                 field=response_field,
                                 response_content=raw_response,
@@ -1527,7 +1576,12 @@ def _update_scope(scope: Scope, child_scope: Scope) -> None:
 
 
 def _get_scope_effective_route_context(scope: Scope) -> Any | None:
-    return scope.get(_PBOOT_SCOPE_KEY, {}).get(_PBOOT_EFFECTIVE_ROUTE_CONTEXT_KEY)
+    # 每请求都会走两次（matches 和 handle），原来那句 ``scope.get(key, {})``
+    # 在键不存在时会现造一个空 dict，这里改成先判空再取。
+    pboot_scope = scope.get(_PBOOT_SCOPE_KEY)
+    if pboot_scope is None:
+        return None
+    return pboot_scope.get(_PBOOT_EFFECTIVE_ROUTE_CONTEXT_KEY)
 
 
 # Only a plain literal first segment may be used as a routing index key. Anything
@@ -1966,6 +2020,8 @@ class APIRoute(routing.Route):
             assert effective_context.app is not None
             await effective_context.app(scope, receive, send)
             return
+        # 不能内联成 ``await self.app(...)``：starlette 的 ``Route.handle`` 里
+        # 还有一层方法检查（405 + Allow 头），索引命中以外的路径要靠它。
         await super().handle(scope, receive, send)
 
 
@@ -3001,6 +3057,10 @@ class _FrontendRouteGroup(BaseRoute):
                 scope["pboot_function_astack"] = previous_function_astack
 
 
+#: ``handle()`` 只是转发给 ``self.app`` 的路由类型（索引命中时可以直接调）。
+_DELEGATING_ROUTE_TYPES: tuple[type, ...] = (routing.Route, APIRoute)
+
+
 class APIRouter(routing.Router):
     """
     `APIRouter` class, used to group *path operations*, for example to structure
@@ -3599,7 +3659,12 @@ class APIRouter(routing.Router):
                         path=getattr(route, "path_format", None),
                         mount=False,
                     )
-                await route.handle(scope, receive, send)
+                if isinstance(route, _DELEGATING_ROUTE_TYPES):
+                    # 这些路由的 ``handle()`` 只是 ``await self.app(...)``：
+                    # 索引命中时方法和路径都已经对上，直接调 app 少一层帧。
+                    await route.app(scope, receive, send)
+                else:
+                    await route.handle(scope, receive, send)
                 return
 
         partial: tuple[BaseRoute, Scope] | None = None
