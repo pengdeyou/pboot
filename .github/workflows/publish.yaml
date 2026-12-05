@@ -2,18 +2,19 @@ name: Publish
 
 on:
   push:
-    tags: ['*']
+    tags: ['v*']
+  workflow_dispatch:
 permissions: {}
 concurrency:
-  group: publish-${{ github.event.push.ref }}
-  cancel-in-progress: true
+  group: publish-pboot-web
+  cancel-in-progress: false
 
 jobs:
   publish-pypi:
     runs-on: ubuntu-latest
     environment:
-      name: publish
-      url: https://pypi.org/project/pboot/${{ github.ref_name }}
+      name: pypi
+      url: https://pypi.org/project/pboot-web/${{ github.ref_name }}
     permissions:
       id-token: write
     steps:
