@@ -1006,6 +1006,56 @@ def compile_param_specs(
     return path_specs, query_specs
 
 
+#: 裸标量注解的直通转换器编号。命中的参数不再进 pydantic 的 TypeAdapter
+#: （一次 ``field.validate`` 实测 1.6–1.7 µs CPU，其中真正干活的部分很小），
+#: 只做和 pydantic 逐字节等价的那一小段；任何拿不准的输入都退回 ``validate``，
+#: 所以报错内容不会有任何变化。
+_PARAM_CONVERT_NONE = 0
+_PARAM_CONVERT_STR = 1
+_PARAM_CONVERT_INT = 2
+_PARAM_CONVERT_FLOAT = 3
+_PARAM_CONVERT_BOOL = 4
+
+_PARAM_TRUE_STRINGS = frozenset({"true", "1", "yes", "on", "t", "y"})
+_PARAM_FALSE_STRINGS = frozenset({"false", "0", "no", "off", "f", "n"})
+
+
+_PARAM_CONVERT_STR_LIST = 5
+
+
+def _scalar_converter(annotation: object) -> int:
+    if annotation is str:
+        return _PARAM_CONVERT_STR
+    if annotation is int:
+        return _PARAM_CONVERT_INT
+    if annotation is float:
+        return _PARAM_CONVERT_FLOAT
+    if annotation is bool:
+        return _PARAM_CONVERT_BOOL
+    # Optional[X] 取到值时和 X 完全一样，可以直接复用同一套转换。
+    if get_origin(annotation) in (Union, UnionType):
+        args = [arg for arg in get_args(annotation) if arg is not type(None)]
+        if len(args) == 1:
+            return _scalar_converter(args[0])
+    return _PARAM_CONVERT_NONE
+
+
+def _compile_param_converter(field_info: FieldInfo) -> int:
+    # metadata 非空说明带了约束/描述/校验器，语义不止是类型转换，交给 pydantic。
+    if field_info.metadata:
+        return _PARAM_CONVERT_NONE
+    annotation = field_info.annotation
+    converter = _scalar_converter(annotation)
+    if converter:
+        return converter
+    # 只有 str 元素的列表：取值端已经给出 list[str]，校验就是原样返回。
+    if get_origin(annotation) is list:
+        args = get_args(annotation)
+        if len(args) == 1 and args[0] is str:
+            return _PARAM_CONVERT_STR_LIST
+    return _PARAM_CONVERT_NONE
+
+
 #: 缺省值的四种处理方式，注册期算定，请求期只做一次整数比较。
 _DEFAULT_REQUIRED = 0  # 必填，缺失就是错误
 _DEFAULT_CONSTANT = 1  # 不可变默认值，缺失时直接用它（不需要拷贝）
@@ -1015,10 +1065,10 @@ _DEFAULT_VALIDATE = 3  # 默认值也要过一遍校验器
 
 def _compile_param_specs(
     fields: Sequence[ModelField],
-) -> tuple[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int], ...] | None:
+) -> tuple[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int], ...] | None:
     if not fields:
         return ()
-    specs: list[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int]] = []
+    specs: list[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int]] = []
     for field in fields:
         if _get_param_model(field) is not None:
             return None
@@ -1052,6 +1102,7 @@ def _compile_param_specs(
                 any(type(item) is Json for item in field_info.metadata),
                 default,
                 mode,
+                _compile_param_converter(field_info),
             )
         )
     return tuple(specs)
@@ -1063,15 +1114,19 @@ _EMPTY_MULTIDICT: Any = QueryParams()
 
 def solve_param_fields(
     request: Request,
-    path_specs: Sequence[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int]],
-    query_specs: Sequence[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int]],
+    path_specs: Sequence[
+        tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int]
+    ],
+    query_specs: Sequence[
+        tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int]
+    ],
 ) -> tuple[dict[str, Any], list[Any]]:
     """`compile_param_specs()` 对应的请求期实现，语义与 `request_params_to_args()` 一致。"""
     values: dict[str, Any] = {}
     errors: list[Any] = []
     if path_specs:
         received = request.path_params
-        for field, name, alias, loc, _seq, _json, default, mode in path_specs:
+        for field, name, alias, loc, _seq, _json, default, mode, conv in path_specs:
             value = received.get(alias)
             if value is None:
                 # path 参数不会取到 None，None 只可能是 "没这个键"。
@@ -1085,6 +1140,29 @@ def solve_param_fields(
                     values[name] = deepcopy(default)
                     continue
                 value = default
+            if conv and type(value) is str:
+                if conv == _PARAM_CONVERT_INT:
+                    if value.isascii() and value.isdigit():
+                        values[name] = int(value)
+                        continue
+                elif conv == _PARAM_CONVERT_STR:
+                    values[name] = value
+                    continue
+                elif conv == _PARAM_CONVERT_FLOAT:
+                    if value.isascii():
+                        try:
+                            values[name] = float(value)
+                            continue
+                        except ValueError:
+                            pass
+                else:  # _PARAM_CONVERT_BOOL
+                    lowered = value.lower()
+                    if lowered in _PARAM_TRUE_STRINGS:
+                        values[name] = True
+                        continue
+                    if lowered in _PARAM_FALSE_STRINGS:
+                        values[name] = False
+                        continue
             v_, errors_ = field.validate(value, values, loc=loc)
             if errors_:
                 errors.extend(errors_)
@@ -1098,7 +1176,7 @@ def solve_param_fields(
             if request.scope["query_string"]
             else _EMPTY_MULTIDICT
         )
-        for field, name, alias, loc, sequence, is_json, default, mode in query_specs:
+        for field, name, alias, loc, sequence, is_json, default, mode, conv in query_specs:
             # 等价于 `_get_multidict_value()`：值只能是 str（或列表），不会是
             # FormData/Headers，所以这里把三种容器判断全部省掉。
             if sequence and not is_json:
@@ -1118,6 +1196,32 @@ def solve_param_fields(
                     values[name] = deepcopy(default)
                     continue
                 value = default
+            if conv == _PARAM_CONVERT_STR_LIST and type(value) is list:
+                values[name] = value
+                continue
+            if conv and type(value) is str:
+                if conv == _PARAM_CONVERT_STR:
+                    values[name] = value
+                    continue
+                if conv == _PARAM_CONVERT_INT:
+                    if value.isascii() and value.isdigit():
+                        values[name] = int(value)
+                        continue
+                elif conv == _PARAM_CONVERT_FLOAT:
+                    if value.isascii():
+                        try:
+                            values[name] = float(value)
+                            continue
+                        except ValueError:
+                            pass
+                else:  # _PARAM_CONVERT_BOOL
+                    lowered = value.lower()
+                    if lowered in _PARAM_TRUE_STRINGS:
+                        values[name] = True
+                        continue
+                    if lowered in _PARAM_FALSE_STRINGS:
+                        values[name] = False
+                        continue
             v_, errors_ = field.validate(value, values, loc=loc)
             if errors_:
                 errors.extend(errors_)

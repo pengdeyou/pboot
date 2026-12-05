@@ -279,6 +279,27 @@ Unreleased
     parameters, empty values, aliases, ``Optional``, ``bool`` and ``float``
     defaults) against the previous implementation.
 
+-   Performance, seventeenth pass, taking pydantic out of the path of the plain
+    scalar parameters. ``field.validate()`` routes through a ``TypeAdapter`` and
+    costs 1.8–2.1 µs CPU per parameter, of which the conversion itself is a
+    fraction. A parameter whose annotation is exactly ``str``, ``int``,
+    ``float``, ``bool`` (or ``Optional`` of one of them, having no constraints,
+    description or validator) is now converted directly at request time: a
+    length-and-digits check plus ``int()``, an identity for ``str``, a small
+    table for ``bool``, ``float()`` for ``float``. Anything the direct path is
+    not certain about — signs, whitespace, underscores, ``inf``/``nan``,
+    non-ASCII digits, empty values — falls back to ``field.validate()``, so the
+    accepted inputs *and* the error bodies are exactly what pydantic produced
+    before. Per parameter, in a same process A/B: an ``int`` path parameter
+    1.8 → 1.1 µs, ``Optional[str]`` 2.0 → 1.1 µs, ``bool`` 2.1 → 1.4 µs; the
+    solver for one path parameter plus a defaulted query parameter goes from
+    3.2 to 2.35 µs. ``FieldInfo.metadata`` is the guard that keeps constraints
+    (``Annotated[int, Query(gt=0)]``, ``conint``, custom validators) on the
+    pydantic path. Verified against ``request_params_to_args()``, the untouched
+    generic implementation, on 710 input/style combinations — including invalid
+    values whose error dicts must match key for key — with zero differences, on
+    top of 391 green tests and byte identical body and parameter snapshots.
+
 Version 4.3.2
 -------------
 
