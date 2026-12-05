@@ -8,7 +8,7 @@
 from enum import Enum
 from typing import Any
 
-from pboot_validator import AnyUrl
+from validator import AnyUrl
 from typing_extensions import TypedDict
 
 

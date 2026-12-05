@@ -19,9 +19,9 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from annotated_doc import Doc
-from pboot_validator import BaseModel
-from pboot_validator.networks import AnyUrl, NameEmail
-from pboot_validator.types import SecretBytes, SecretStr
+from validator import BaseModel
+from validator.networks import AnyUrl, NameEmail
+from validator.types import SecretBytes, SecretStr
 from pydantic_core import PydanticUndefinedType
 
 from pboot.exceptions import PydanticV1NotSupportedError
@@ -31,7 +31,7 @@ from ._compat import Url, is_pydantic_v1_model_instance
 
 try:
     # pydantic.color.Color is deprecated since v2.0b3, but supporting for bwd-compat
-    from pboot_validator.color import Color  # ty: ignore[deprecated]
+    from validator.color import Color  # ty: ignore[deprecated]
 except ImportError:  # pragma: no cover
 
     class Color:  # type: ignore[no-redef]

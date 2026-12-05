@@ -3,7 +3,7 @@ from base64 import b64decode
 from typing import TYPE_CHECKING, Annotated
 
 from annotated_doc import Doc
-from pboot_validator import BaseModel
+from validator import BaseModel
 from kernel.requests import HTTPConnection
 from kernel.status import HTTP_401_UNAUTHORIZED
 

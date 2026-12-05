@@ -417,14 +417,14 @@ Unreleased
 
 -   Dependencies. Pydantic is no longer a dependency either: validation now comes
     from ``pboot-validator``, a fork of Pydantic 2.14.4 whose import package is
-    named ``pboot_validator``. ``Field``, ``BaseModel``, the validator
+    named ``validator`` (``pboot-validator>=1.0.2``). ``Field``, ``BaseModel``, the validator
     decorators, JSON Schema generation and the error format are all upstream
     code — only the import path moved — and ``pyproject.toml`` asks for
-    ``pboot-validator>=1.0.1`` instead of ``pydantic>=2.9.0``.
+    ``pboot-validator>=1.0.2`` instead of ``pydantic>=2.9.0``.
 
     This one has a migration cost the Starlette swap did not: application code
     that says ``from pydantic import BaseModel`` has to say
-    ``from pboot_validator import BaseModel``, because a model built by the real
+    ``from validator import BaseModel``, because a model built by the real
     pydantic is not recognised by this engine. That failure used to be silent
     and badly misleading — the model was classified as a scalar and promoted to
     a query parameter, so a ``POST`` with a perfectly good JSON body answered

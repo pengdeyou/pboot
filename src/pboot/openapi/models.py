@@ -1,7 +1,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from typing import Annotated, Any, Literal, Optional, Union
 
-from pboot_validator import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
+from validator import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
 from typing_extensions import deprecated as typing_deprecated
 
 from pboot._compat import with_info_plain_validator_function
@@ -15,7 +15,7 @@ try:
     import email_validator
 
     assert email_validator  # make autoflake ignore the unused import
-    from pboot_validator import EmailStr
+    from validator import EmailStr
 except ImportError:  # pragma: no cover
 
     class EmailStr(str):  # type: ignore[no-redef]

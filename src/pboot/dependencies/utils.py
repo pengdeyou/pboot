@@ -28,7 +28,7 @@ from typing import (
 )
 
 from anyio import CancelScope
-from pboot_validator import (
+from validator import (
     AliasChoices,
     AliasPath,
     BaseModel,
@@ -39,7 +39,7 @@ from pboot_validator import (
     Json,
     Tag,
 )
-from pboot_validator.fields import FieldInfo
+from validator.fields import FieldInfo
 from pydantic_core import CoreSchema
 from kernel.background import BackgroundTasks as StarletteBackgroundTasks
 from kernel.concurrency import run_in_threadpool

@@ -86,7 +86,7 @@ async def search(q: str | None = Query(None, description="关键词")):
 用 Pydantic 模型声明：
 
 ```python
-from pboot_validator import BaseModel
+from validator import BaseModel
 
 
 class Item(BaseModel):

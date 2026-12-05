@@ -1,7 +1,7 @@
 """把真 pydantic 的模型混进 pboot 应用时，要立刻报清楚，不能静默当成 query 参数。
 
-pboot 的校验层是 pboot_validator（pydantic 的 fork）。真 pydantic 的模型既不继承
-pboot_validator.BaseModel，也没有对应的 core schema 钩子，参数解析会把它判成"标量"，
+pboot 的校验层是 validator（pydantic 的 fork）。真 pydantic 的模型既不继承
+validator.BaseModel，也没有对应的 core schema 钩子，参数解析会把它判成"标量"，
 最终报出来的是 ``{"loc": ["query", "item"], "type": "missing"}`` —— 与真正的原因无关。
 
 注意：这个文件故意不用 ``from __future__ import annotations``。注解一旦变成字符串，
@@ -12,7 +12,7 @@ import pytest
 
 from pboot import Pboot
 from pboot.exceptions import ForeignModelError
-from pboot_validator import BaseModel
+from validator import BaseModel
 
 pydantic = pytest.importorskip("pydantic", reason="需要装了真 pydantic 才有对照物")
 
@@ -28,7 +28,7 @@ class ForkItem(BaseModel):
 def test_real_pydantic_model_is_rejected_with_a_clear_error() -> None:
     app = Pboot()
 
-    with pytest.raises(ForeignModelError, match="pboot_validator"):
+    with pytest.raises(ForeignModelError, match="validator"):
 
         @app.post("/items")
         def create(item: RealItem) -> dict:  # pragma: no cover - 注册期就抛
@@ -38,7 +38,7 @@ def test_real_pydantic_model_is_rejected_with_a_clear_error() -> None:
 def test_real_pydantic_model_as_response_model_is_rejected() -> None:
     app = Pboot()
 
-    with pytest.raises(ForeignModelError, match="pboot_validator"):
+    with pytest.raises(ForeignModelError, match="validator"):
 
         @app.get("/items", response_model=RealItem)
         def read() -> dict:  # pragma: no cover - 注册期就抛

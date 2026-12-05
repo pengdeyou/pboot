@@ -2,7 +2,7 @@ import re
 import warnings
 from typing import TYPE_CHECKING, Any, Literal
 
-from pboot_validator.fields import FieldInfo
+from validator.fields import FieldInfo
 
 import pboot
 from pboot._compat import (
@@ -73,9 +73,9 @@ def create_model_field(
     if is_foreign_pydantic_model(type_):
         raise ForeignModelError(
             f"{type_!r} 继承的是 pydantic.BaseModel，而 Pboot 的校验层是"
-            " pboot_validator（pydantic 的 fork），两套类型系统互不认。"
+            " validator（pydantic 的 fork），两套类型系统互不认。"
             "把 `from pydantic import BaseModel` 改成"
-            " `from pboot_validator import BaseModel` 即可。"
+            " `from validator import BaseModel` 即可。"
         )
     field_info = field_info or FieldInfo(annotation=type_, default=default, alias=alias)
     try:

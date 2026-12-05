@@ -7,17 +7,17 @@ from enum import Enum
 from functools import lru_cache
 from typing import Annotated, Any, Literal, Union, cast, get_args, get_origin
 
-from pboot_validator import BaseModel, ConfigDict, Field, TypeAdapter, create_model
-from pboot_validator import PydanticSchemaGenerationError as PydanticSchemaGenerationError
-from pboot_validator import PydanticUndefinedAnnotation as PydanticUndefinedAnnotation
-from pboot_validator import ValidationError as ValidationError
-from pboot_validator._internal import _typing_extra as _pydantic_typing_extra
-from pboot_validator._internal._schema_generation_shared import (  # type: ignore[attr-defined]
+from validator import BaseModel, ConfigDict, Field, TypeAdapter, create_model
+from validator import PydanticSchemaGenerationError as PydanticSchemaGenerationError
+from validator import PydanticUndefinedAnnotation as PydanticUndefinedAnnotation
+from validator import ValidationError as ValidationError
+from validator._internal import _typing_extra as _pydantic_typing_extra
+from validator._internal._schema_generation_shared import (  # type: ignore[attr-defined]
     GetJsonSchemaHandler as GetJsonSchemaHandler,
 )
-from pboot_validator.fields import FieldInfo as FieldInfo
-from pboot_validator.json_schema import GenerateJsonSchema as _GenerateJsonSchema
-from pboot_validator.json_schema import JsonSchemaValue as JsonSchemaValue
+from validator.fields import FieldInfo as FieldInfo
+from validator.json_schema import GenerateJsonSchema as _GenerateJsonSchema
+from validator.json_schema import JsonSchemaValue as JsonSchemaValue
 from pydantic_core import CoreSchema as CoreSchema
 from pydantic_core import PydanticUndefined
 from pydantic_core import Url as Url
@@ -138,7 +138,7 @@ class ModelField:
             # end up building the type adapter from a model field annotation so we
             # need to ignore the warning:
             if shared.PYDANTIC_VERSION_MINOR_TUPLE >= (2, 12):
-                from pboot_validator.warnings import UnsupportedFieldAttributeWarning
+                from validator.warnings import UnsupportedFieldAttributeWarning
 
                 warnings.simplefilter(
                     "ignore", category=UnsupportedFieldAttributeWarning

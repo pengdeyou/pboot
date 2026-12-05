@@ -113,7 +113,7 @@ def test_query_parameters(app, client):
 def test_request_body_and_form(app, client):
     """docs/routing.md 的请求体与表单。"""
 
-    from pboot_validator import BaseModel
+    from validator import BaseModel
 
     from pboot import File, Form, UploadFile
 
@@ -168,7 +168,7 @@ def test_flask_style_view_receives_request(app, client):
 def test_response_model_filters_fields(app, client):
     """docs/routing.md 的响应模型。"""
 
-    from pboot_validator import BaseModel
+    from validator import BaseModel
 
     class Out(BaseModel):
         id: int
@@ -712,7 +712,7 @@ def test_register_blueprint_with_api_router(app, client):
 
 def test_upgrade_from_fastapi_minimal(app, client):
     """docs/upgrade-from-fastapi.md 的最小迁移示例。"""
-    from pboot_validator import BaseModel
+    from validator import BaseModel
 
     from pboot import Depends, HTTPException, Pboot
 

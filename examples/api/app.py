@@ -7,7 +7,7 @@
 
 from typing import Annotated
 
-from pboot_validator import BaseModel, Field
+from validator import BaseModel, Field
 
 from pboot import Depends, Pboot, Query
 

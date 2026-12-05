@@ -5,8 +5,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Annotated, Any, Literal
 
-from pboot_validator import AliasChoices, AliasPath, Discriminator
-from pboot_validator.fields import FieldInfo
+from validator import AliasChoices, AliasPath, Discriminator
+from validator.fields import FieldInfo
 from typing_extensions import deprecated
 
 from pboot.concurrency import _DependencyConcurrency

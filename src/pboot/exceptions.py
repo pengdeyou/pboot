@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, TypedDict
 
 from annotated_doc import Doc
-from pboot_validator import BaseModel, create_model
+from validator import BaseModel, create_model
 from kernel.exceptions import HTTPException as StarletteHTTPException
 from kernel.exceptions import WebSocketException as StarletteWebSocketException
 
@@ -253,10 +253,10 @@ class ForeignModelError(PbootError):
     """
     A model built by the real ``pydantic`` package is mixed into a Pboot app.
 
-    Pboot validates through ``pboot_validator``, a fork of pydantic with its own
+    Pboot validates through ``validator``, a fork of pydantic with its own
     ``BaseModel``. A pydantic model is not recognised as one, so without this
     check it would be silently treated as a scalar and promoted to a query
-    parameter. Import ``BaseModel`` from ``pboot_validator`` instead.
+    parameter. Import ``BaseModel`` from ``validator`` instead.
     """
 
 

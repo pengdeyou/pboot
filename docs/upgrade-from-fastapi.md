@@ -66,7 +66,7 @@ OpenAPI 文档，一行都不用改。
 
 ```python
 from pboot import Pboot, Depends, HTTPException, Query
-from pboot_validator import BaseModel
+from validator import BaseModel
 
 app = Pboot(title="订单服务")
 
@@ -334,10 +334,10 @@ app = Pboot(lifespan=lifespan)
 
 **Q：需要改 `requirements.txt` 里的其它依赖吗？**
 不需要装 `starlette` 和 `pydantic`，它们由 `pboot-kernel` 与 `pboot-validator` 提供。
-但**代码里的 import 要改**：`from pydantic import BaseModel` → `from pboot_validator import BaseModel`，
+但**代码里的 import 要改**：`from pydantic import BaseModel` → `from validator import BaseModel`，
 `from starlette...` → `from kernel...`。两个 fork 的类名、函数签名、行为都与上游一致，
 改的只是导入路径。注意别混用——如果你的模型继承的是真 `pydantic.BaseModel`，
-而 pboot 用的是 `pboot_validator`，两套类型系统互不认，会报校验不通过。
+而 pboot 用的是 `validator`，两套类型系统互不认，会报校验不通过。
 
 **Q：OpenAPI 文档里的 title 会变吗？**
 不会。`Pboot(title="...")` 和 `FastAPI(title="...")` 生成一样的文档。

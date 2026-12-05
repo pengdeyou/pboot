@@ -3,7 +3,7 @@ from collections.abc import Callable, Sequence
 from typing import Annotated, Any, Literal
 
 from annotated_doc import Doc
-from pboot_validator import AliasChoices, AliasPath, Discriminator
+from validator import AliasChoices, AliasPath, Discriminator
 from typing_extensions import deprecated
 
 from pboot import params
