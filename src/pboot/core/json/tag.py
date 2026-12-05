@@ -217,7 +217,7 @@ class TagDateTime(JSONTag):
 class TaggedJSONSerializer:
     """Serializer that uses a tag system to compactly represent objects that
     are not JSON types. Passed as the intermediate serializer to
-    :class:`itsdangerous.Serializer`.
+    :class:`pboot.kernel._signer.Serializer`.
 
     The following extra types are supported:
 

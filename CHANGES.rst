@@ -1,3 +1,13 @@
+Version 6.3.0
+-------------
+
+-   ``itsdangerous`` is no longer a dependency; its signing primitives are now
+    part of ``pboot-kernel`` and session cookies are signed without an extra
+    distribution. The wire format is unchanged, so existing session cookies
+    remain valid and ``SECRET_KEY_FALLBACKS`` rotation keeps working.
+-   ``pboot-kernel`` is now required at ``>=3.2.0``. Installing pboot pulls in
+    six distributions instead of seven.
+
 Version 6.2.0
 -------------
 

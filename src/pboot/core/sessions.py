@@ -13,7 +13,8 @@ from pboot.kernel.responses import Response
 from pboot.core._internal.structures import CallbackDict
 
 if t.TYPE_CHECKING:
-    from itsdangerous import URLSafeTimedSerializer
+    from pboot.kernel._signer import URLSafeTimedSerializer
+
 from .json.tag import TaggedJSONSerializer
 
 if t.TYPE_CHECKING:  # pragma: no cover
@@ -177,7 +178,7 @@ def _lazy_sha1(string: bytes = b"") -> t.Any:
 
 class SecureCookieSessionInterface(SessionInterface):
     """The default session interface that stores sessions in signed cookies
-    through the :mod:`itsdangerous` module.
+    through :mod:`pboot.kernel._signer`.
     """
 
     #: the salt that should be applied on top of the secret key for the
@@ -187,7 +188,7 @@ class SecureCookieSessionInterface(SessionInterface):
     #: the hash function to use for the signature.
     digest_method = staticmethod(_lazy_sha1)
 
-    #: the name of the itsdangerous supported key derivation.
+    #: the name of the supported key derivation method.
     key_derivation = "hmac"
 
     #: A python serializer for the payload.
@@ -204,9 +205,9 @@ class SecureCookieSessionInterface(SessionInterface):
         if fallbacks := app.config.get("SECRET_KEY_FALLBACKS"):
             keys.extend(fallbacks)
 
-        from itsdangerous import URLSafeTimedSerializer
+        from pboot.kernel._signer import URLSafeTimedSerializer
 
-        keys.append(app.secret_key)  # itsdangerous expects current key at top
+        keys.append(app.secret_key)  # the current key must come last
         return URLSafeTimedSerializer(
             keys,  # type: ignore[arg-type]
             salt=self.salt,
@@ -225,7 +226,7 @@ class SecureCookieSessionInterface(SessionInterface):
         if not val:
             return self.session_class()
         max_age = int(app.permanent_session_lifetime.total_seconds())
-        from itsdangerous import BadSignature
+        from pboot.kernel._signer import BadSignature
 
         try:
             data = s.loads(val, max_age=max_age)
