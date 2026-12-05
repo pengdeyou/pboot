@@ -3,7 +3,7 @@
 Pboot 的源码只有两类东西：**公开面** 和 **内部实现**。分界线就是包根目录。
 
 ```
-src/pboot/
+src/core/
 ├── __init__.py          # 唯一的公开名字出口
 ├── app.py               # Pboot 应用对象（Flask 的 flask.app 对位）
 ├── cli.py               # 命令行（core.cli）
