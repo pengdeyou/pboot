@@ -52,8 +52,20 @@ _HTTP_EXTENSIONS: dict[str, Any] = {"http.response.pathsend": {}}
 #: ``type(proto)`` -> 服务端是否支持只收 bytes 的响应调用。每请求省一次 getattr。
 _FAST_PROTO: dict[type, bool] = {}
 
+#: ``type(proto)`` -> 服务端是否支持 ``response_json_b``（自己补 content-length）。
+_FAST_JSON: dict[type, bool] = {}
+
+#: ``PBOOT_RSGI_JSON=0`` 关掉「JSON 响应一次 FFI 直出」。
+_NO_JSON = os.environ.get("PBOOT_RSGI_JSON") == "0"
+
 #: ``PBOOT_RSGI_ENTRY=0`` 关掉「跳过 ``Pboot.__call__``」的捷径（排查用）。
 _NO_ENTRY_SKIP = os.environ.get("PBOOT_RSGI_ENTRY") == "0"
+
+#: ``PBOOT_RSGI_SCOPE=py`` 强制用 Python 侧拼 scope（对比用）。
+_SCOPE_PY_ONLY = os.environ.get("PBOOT_RSGI_SCOPE") == "py"
+
+#: ``type(scope)`` -> 它的 Rust 侧 ``asgi_scope`` 方法，或 None 表示没有。
+_SCOPE_BUILDERS: dict[type, Any] = {}
 
 #: ``PBOOT_RSGI_NATIVE=0`` 关掉「静态 lean 路由直通」。
 _NO_NATIVE = os.environ.get("PBOOT_RSGI_NATIVE") == "0"
@@ -180,6 +192,24 @@ def build_scope(
     return asgi_scope
 
 
+def _scope_fast(root_path: str, scope: Any) -> dict[str, Any]:
+    """Build the ASGI scope, preferring the server-side one-shot builder.
+
+    ``build_scope`` crosses the boundary eight times or so per request (each
+    property, plus the two address strings it splits again).  The Rust scope
+    object can fill the whole 14-key dict in one call; the answer only depends
+    on the scope type, so the method is looked up once per type.
+    """
+    cls = type(scope)
+    builder = _SCOPE_BUILDERS.get(cls)
+    if builder is None:
+        builder = None if _SCOPE_PY_ONLY else getattr(scope, "asgi_scope", None)
+        _SCOPE_BUILDERS[cls] = builder
+    if builder is None:
+        return build_scope(scope, root_path)
+    return builder(root_path, _ASGI_INFO, _HTTP_EXTENSIONS)
+
+
 class _Body:
     """``receive`` for RSGI: the body arrives whole, then the stream waits."""
 
@@ -227,6 +257,7 @@ class _Send:
         "_headers",
         "_headers_bytes",
         "_fast",
+        "_json",
         "_stream",
         "_done",
     )
@@ -245,6 +276,15 @@ class _Send:
         if fast is None:
             fast = _FAST_PROTO[cls] = getattr(proto, "response_bytes_b", None) is not None
         self._fast = fast
+        if fast and not _NO_JSON:
+            json_fast = _FAST_JSON.get(cls)
+            if json_fast is None:
+                json_fast = _FAST_JSON[cls] = (
+                    getattr(proto, "response_json_b", None) is not None
+                )
+        else:
+            json_fast = False
+        self._json = json_fast
         self._stream: Any = None
         self._done = False
 
@@ -276,6 +316,14 @@ class _Send:
         if self._fast:
             if self._method == "HEAD":
                 proto.response_empty_b(status, headers)
+            elif (
+                self._json
+                and len(headers) == 2
+                and headers[0][0] == b"content-length"
+                and headers[1][0] == b"content-type"
+            ):
+                # 最常见的 JSON 形态：长度由 Rust 按 body 算，省掉 list 转换和逐头解析。
+                proto.response_json_b(status, headers[1][1], body)
             else:
                 proto.response_bytes_b(status, headers, body)
         else:
@@ -445,7 +493,7 @@ async def _handle_native(
 
 
 async def _http(app: Any, scope: Any, proto: Any) -> None:
-    asgi_scope = build_scope(scope, app.root_path)
+    asgi_scope = _scope_fast(app.root_path, scope)
     asgi_scope["app"] = app
     send = _Send(proto, asgi_scope["method"])
     try:
