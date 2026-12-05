@@ -37,28 +37,28 @@ from typing import Annotated, Any, Literal, Protocol, TypeVar, cast
 import anyio
 from annotated_doc import Doc
 from anyio.abc import ObjectReceiveStream
-from starlette import routing
-from starlette._exception_handler import wrap_app_handling_exceptions
-from starlette._utils import get_route_path, is_async_callable
-from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
-from starlette.convertors import StringConvertor
-from starlette.datastructures import URL, URLPath
-from starlette.exceptions import HTTPException
-from starlette.middleware import Middleware
-from starlette.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
-from starlette.requests import ClientDisconnect, Request
-from starlette.responses import (
+from kernel import routing
+from kernel._exception_handler import wrap_app_handling_exceptions
+from kernel._utils import get_route_path, is_async_callable
+from kernel.concurrency import iterate_in_threadpool, run_in_threadpool
+from kernel.convertors import StringConvertor
+from kernel.datastructures import URL, URLPath
+from kernel.exceptions import HTTPException
+from kernel.middleware import Middleware
+from kernel.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
+from kernel.requests import ClientDisconnect, Request
+from kernel.responses import (
     JSONResponse,
     PlainTextResponse,
     RedirectResponse,
     Response,
     StreamingResponse,
 )
-from starlette.routing import BaseRoute, Match, NoMatchFound, compile_path, get_name
-from starlette.routing import Mount as Mount  # noqa
-from starlette.staticfiles import StaticFiles
-from starlette.types import AppType, ASGIApp, Lifespan, Receive, Scope, Send
-from starlette.websockets import WebSocket
+from kernel.routing import BaseRoute, Match, NoMatchFound, compile_path, get_name
+from kernel.routing import Mount as Mount  # noqa
+from kernel.staticfiles import StaticFiles
+from kernel.types import AppType, ASGIApp, Lifespan, Receive, Scope, Send
+from kernel.websockets import WebSocket
 from typing_extensions import deprecated
 
 from pboot import params

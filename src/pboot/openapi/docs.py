@@ -2,7 +2,7 @@ import json
 from typing import Annotated, Any
 
 from annotated_doc import Doc
-from starlette.responses import HTMLResponse
+from kernel.responses import HTMLResponse
 
 from pboot.encoders import jsonable_encoder
 

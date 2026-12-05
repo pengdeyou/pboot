@@ -12,7 +12,7 @@ import typing as t
 from ..globals import current_app
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from starlette.responses import Response
+    from kernel.responses import Response
 
 
 def dumps(obj: t.Any, **kwargs: t.Any) -> str:

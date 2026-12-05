@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, cast
 
-from starlette.responses import JSONResponse
-from starlette.routing import BaseRoute
+from kernel.responses import JSONResponse
+from kernel.routing import BaseRoute
 
 from pboot import routing
 from pboot._compat import (

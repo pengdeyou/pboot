@@ -19,7 +19,7 @@ def build():
 
     @app.get("/raise-http")
     async def raise_http():
-        raise __import__("starlette.exceptions", fromlist=["HTTPException"]).HTTPException(
+        raise __import__("kernel.exceptions", fromlist=["HTTPException"]).HTTPException(
             status_code=418, detail="teapot", headers={"x-tea": "1"}
         )
 
@@ -46,7 +46,7 @@ def test_status_handler_overrides_http_exception():
     app = build()
 
     async def handler(request, exc):
-        from starlette.responses import JSONResponse
+        from kernel.responses import JSONResponse
 
         return JSONResponse({"custom": exc.status_code}, status_code=418)
 
@@ -60,7 +60,7 @@ def test_exception_class_handler_async():
     app = build()
 
     async def handler(request, exc):
-        from starlette.responses import PlainTextResponse
+        from kernel.responses import PlainTextResponse
 
         assert isinstance(exc, Boom)
         return PlainTextResponse("handled:" + str(exc), status_code=400)
@@ -79,7 +79,7 @@ def test_exception_class_handler_sync_runs_in_threadpool():
     def handler(request, exc):
         import threading
 
-        from starlette.responses import PlainTextResponse
+        from kernel.responses import PlainTextResponse
 
         seen["thread"] = threading.current_thread()
         return PlainTextResponse("sync", status_code=400)
@@ -119,7 +119,7 @@ def test_response_started_handler_not_applied():
 
     @app.get("/half")
     async def half():
-        from starlette.responses import StreamingResponse
+        from kernel.responses import StreamingResponse
 
         async def gen():
             yield b"a"
@@ -128,7 +128,7 @@ def test_response_started_handler_not_applied():
         return StreamingResponse(gen(), media_type="text/plain")
 
     async def handler(request, exc):
-        from starlette.responses import PlainTextResponse
+        from kernel.responses import PlainTextResponse
 
         called.append(True)
         return PlainTextResponse("handled", status_code=400)
@@ -145,7 +145,7 @@ def test_traceback_cleared_after_handling():
     captured = {}
 
     async def handler(request, exc):
-        from starlette.responses import PlainTextResponse
+        from kernel.responses import PlainTextResponse
 
         captured["exc"] = exc
         return PlainTextResponse("handled", status_code=400)

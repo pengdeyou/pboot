@@ -25,11 +25,11 @@ from pboot_view import (
     select_autoescape,
 )
 from pboot_view import Environment as BaseEnvironment
-from starlette.background import BackgroundTask
-from starlette.datastructures import URL
-from starlette.requests import Request
-from starlette.responses import HTMLResponse
-from starlette.types import Receive, Scope, Send
+from kernel.background import BackgroundTask
+from kernel.datastructures import URL
+from kernel.requests import Request
+from kernel.responses import HTMLResponse
+from kernel.types import Receive, Scope, Send
 
 from ..globals import current_app
 from ..helpers import stream_with_context as stream_with_context

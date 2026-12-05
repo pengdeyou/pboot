@@ -19,12 +19,12 @@ import typing as t
 from datetime import timedelta
 from urllib.parse import quote
 
-from starlette.datastructures import MutableHeaders
-from starlette.exceptions import HTTPException
-from starlette.requests import Request as StarletteRequest
-from starlette.responses import Response
-from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from kernel.datastructures import MutableHeaders
+from kernel.exceptions import HTTPException
+from kernel.requests import Request as StarletteRequest
+from kernel.responses import Response
+from kernel.staticfiles import StaticFiles
+from kernel.types import ASGIApp, Message, Receive, Scope, Send
 
 if t.TYPE_CHECKING:
     from ..templating import DispatchingJinjaLoader, Environment
@@ -553,7 +553,7 @@ class PbootCompatMixin:
     """
 
     if t.TYPE_CHECKING:  # pragma: no cover
-        from starlette.types import ASGIApp
+        from kernel.types import ASGIApp
 
         router: APIRouter
         import_name: str
@@ -946,7 +946,7 @@ class PbootCompatMixin:
         The Flask-style ``_external``, ``_anchor``, ``_method`` and
         ``_scheme`` arguments are supported as well.
         """
-        from starlette.routing import NoMatchFound
+        from kernel.routing import NoMatchFound
 
         from ..helpers import BuildError
 
@@ -1018,7 +1018,7 @@ class PbootCompatMixin:
         """
         from urllib.parse import quote
 
-        from starlette.routing import Mount
+        from kernel.routing import Mount
 
         filename = values.get("filename")
         if not filename:
@@ -1319,7 +1319,7 @@ class PbootCompatMixin:
         if not self.static_folder:
             raise RuntimeError("No static folder is configured.")
 
-        from starlette.responses import FileResponse
+        from kernel.responses import FileResponse
 
         path = os.path.join(self.app_root_path, self.static_folder, filename)
         return FileResponse(path)
@@ -1494,7 +1494,7 @@ class PbootCompatMixin:
             return func
 
         async def wrapper(*args: t.Any, **kwargs: t.Any) -> t.Any:
-            from starlette.concurrency import run_in_threadpool
+            from kernel.concurrency import run_in_threadpool
 
             return await run_in_threadpool(func, *args, **kwargs)
 

@@ -401,6 +401,20 @@ Unreleased
     Flask style 404, 422 from query and body validation) is byte identical to
     the previous commit.
 
+-   Dependencies. Starlette is no longer a dependency: the ASGI layer it used to
+    provide now comes from ``pboot-kernel``, a fork of Starlette 1.10.0 whose
+    import package is named ``kernel``. Every ``from starlette`` in the package
+    and the test suite became ``from kernel``, and ``pyproject.toml`` asks for
+    ``pboot-kernel>=1.10.0`` instead of ``starlette>=1.6.0``. Class names are
+    unchanged — ``Starlette``, ``Request``, ``Response``, ``Route``,
+    ``TestClient`` — so this is a rename, not an API change. Four
+    ``scope`` keys keep their ``starlette.`` prefix on purpose
+    (``starlette.exception_handlers`` and friends): that is a contract with
+    third party ASGI middleware, not a self reference. Verified by running the
+    suite with the upstream ``starlette`` package blocked in ``sys.meta_path``:
+    391 tests still pass, and the request body and parameter snapshots stay
+    byte identical.
+
 -   Layout. The package now has one boundary instead of forty-three flat modules:
     the package root is the public surface, ``_internal/`` is everything else.
     Twelve modules that nothing outside Pboot imports moved there under clearer

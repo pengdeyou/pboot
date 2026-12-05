@@ -10,8 +10,8 @@ import collections.abc as cabc
 import typing as t
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from starlette.datastructures import Headers
-    from starlette.responses import Response
+    from kernel.datastructures import Headers
+    from kernel.responses import Response
 
 # The possible types that are directly convertible or are a Response object.
 ResponseValue = t.Union[

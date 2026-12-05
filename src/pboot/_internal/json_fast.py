@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from starlette.responses import JSONResponse, Response
+from kernel.responses import JSONResponse, Response
 
 try:  # pragma: no branch - CPython 的 C 加速模块，纯 Python 构建时走回退
     from json.encoder import c_make_encoder, encode_basestring

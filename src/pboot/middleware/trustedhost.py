@@ -1,3 +1,3 @@
-from starlette.middleware.trustedhost import (  # noqa
+from kernel.middleware.trustedhost import (  # noqa
     TrustedHostMiddleware as TrustedHostMiddleware,
 )

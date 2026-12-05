@@ -1,9 +1,9 @@
 from typing import Annotated
 
 from annotated_doc import Doc
-from starlette.exceptions import HTTPException
-from starlette.requests import HTTPConnection
-from starlette.status import HTTP_401_UNAUTHORIZED
+from kernel.exceptions import HTTPException
+from kernel.requests import HTTPConnection
+from kernel.status import HTTP_401_UNAUTHORIZED
 
 from pboot.security.base import SecurityBase
 

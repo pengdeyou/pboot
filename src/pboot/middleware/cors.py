@@ -1,1 +1,1 @@
-from starlette.middleware.cors import CORSMiddleware as CORSMiddleware  # noqa
+from kernel.middleware.cors import CORSMiddleware as CORSMiddleware  # noqa

@@ -17,7 +17,7 @@ from pboot import (
 
 
 def test_abort_raises_http_exception(app):
-    from starlette.exceptions import HTTPException
+    from kernel.exceptions import HTTPException
 
     with pytest.raises(HTTPException) as info:
         abort(404)
@@ -26,7 +26,7 @@ def test_abort_raises_http_exception(app):
 
 
 def test_abort_with_message(app):
-    from starlette.exceptions import HTTPException
+    from kernel.exceptions import HTTPException
 
     with pytest.raises(HTTPException) as info:
         abort(400, "bad input")

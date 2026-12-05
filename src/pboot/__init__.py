@@ -7,7 +7,7 @@ blueprints, signals, a test client and a command line interface.
 
 import sys
 
-from starlette import status as status
+from kernel import status as status
 
 from pboot._internal.applications import Pboot as Pboot
 from pboot._internal.version import __version__ as __version__

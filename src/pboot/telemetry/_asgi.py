@@ -10,8 +10,8 @@ from opentelemetry._logs import SeverityNumber
 from opentelemetry.metrics import Histogram, UpDownCounter
 from opentelemetry.propagators.textmap import Getter
 from opentelemetry.trace import SpanKind, StatusCode
-from starlette.datastructures import Headers
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from kernel.datastructures import Headers
+from kernel.types import ASGIApp, Message, Receive, Scope, Send
 
 from pboot._internal.version import __version__
 from pboot.telemetry._api import (

@@ -14,11 +14,11 @@
 
 from __future__ import annotations
 
-from starlette._utils import is_async_callable
-from starlette.concurrency import run_in_threadpool
-from starlette.middleware.errors import ServerErrorMiddleware
-from starlette.requests import Request
-from starlette.types import Receive, Scope, Send
+from kernel._utils import is_async_callable
+from kernel.concurrency import run_in_threadpool
+from kernel.middleware.errors import ServerErrorMiddleware
+from kernel.requests import Request
+from kernel.types import Receive, Scope, Send
 
 from pboot.middleware.exceptions import _RESPONSE_STARTED_KEY
 

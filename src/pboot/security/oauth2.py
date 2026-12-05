@@ -1,8 +1,8 @@
 from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from annotated_doc import Doc
-from starlette.requests import HTTPConnection
-from starlette.status import HTTP_401_UNAUTHORIZED
+from kernel.requests import HTTPConnection
+from kernel.status import HTTP_401_UNAUTHORIZED
 
 from pboot.exceptions import HTTPException
 from pboot.param_functions import Form

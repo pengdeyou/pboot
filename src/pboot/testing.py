@@ -6,7 +6,7 @@ import typing as t
 from contextlib import contextmanager
 
 from click.testing import CliRunner
-from starlette.testclient import TestClient
+from kernel.testclient import TestClient
 
 from .ctx import AppContext
 from .wrappers import Request as PbootRequest

@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from anyio.to_thread import run_sync
 from opentelemetry import _logs, metrics, trace
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from kernel.types import ASGIApp, Message, Receive, Scope, Send
 
 from pboot._internal.logger import logger
 from pboot.exceptions import PbootError

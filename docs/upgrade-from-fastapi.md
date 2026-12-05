@@ -111,7 +111,7 @@ async def read_order(order_id: int, token: str = Depends(get_token)) -> Order:
 | `jsonable_encoder` | `pboot.encoders` | |
 | `OAuth2PasswordBearer` / `HTTPBearer` / `APIKeyHeader` | `pboot.security` | |
 | `status` | `pboot.status` | |
-| `from starlette.testclient import TestClient` | 可继续用 | 也可用 `app.test_client()` |
+| `from kernel.testclient import TestClient` | 可继续用 | 也可用 `app.test_client()` |
 
 > 依赖里把 `fastapi` 换成 `pboot` 即可，其它第三方依赖（JWT 库、SQLAlchemy、
 > pydantic-settings 等）都不用动。
@@ -333,7 +333,7 @@ app = Pboot(lifespan=lifespan)
 ```
 
 **Q：需要改 `requirements.txt` 里的其它依赖吗？**
-不需要。`starlette`、`pydantic`、`uvicorn`、`httpx` 等保持原样。
+不需要。`kernel`（Starlette 的 fork）、`pydantic`、`uvicorn`、`httpx` 等保持原样。
 
 **Q：OpenAPI 文档里的 title 会变吗？**
 不会。`Pboot(title="...")` 和 `FastAPI(title="...")` 生成一样的文档。

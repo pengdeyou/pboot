@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import Annotated, Any
 
 from annotated_doc import Doc
-from starlette.background import BackgroundTasks as StarletteBackgroundTasks
+from kernel.background import BackgroundTasks as StarletteBackgroundTasks
 from typing_extensions import ParamSpec
 
 from pboot.telemetry._api import _operation

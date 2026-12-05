@@ -1,1 +1,1 @@
-from starlette.testclient import TestClient as TestClient  # noqa
+from kernel.testclient import TestClient as TestClient  # noqa

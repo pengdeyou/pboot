@@ -1,11 +1,11 @@
-from starlette.exceptions import HTTPException
-from starlette.middleware import body_limit
-from starlette.middleware.body_limit import (
+from kernel.exceptions import HTTPException
+from kernel.middleware import body_limit
+from kernel.middleware.body_limit import (
     MAX_BODY_SIZE_SCOPE_KEY,
     RequestBodyLimitMiddleware,
 )
-from starlette.requests import Request
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
+from kernel.requests import Request
+from kernel.types import ASGIApp, Message, Receive, Scope, Send
 
 from pboot._internal.exception_handlers import http_exception_handler
 

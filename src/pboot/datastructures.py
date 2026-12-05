@@ -3,13 +3,13 @@ from typing import Annotated, Any, BinaryIO, TypeVar, cast
 
 from annotated_doc import Doc
 from pydantic import GetJsonSchemaHandler
-from starlette.datastructures import URL as URL  # noqa: F401
-from starlette.datastructures import Address as Address  # noqa: F401
-from starlette.datastructures import FormData as FormData  # noqa: F401
-from starlette.datastructures import Headers as Headers  # noqa: F401
-from starlette.datastructures import QueryParams as QueryParams  # noqa: F401
-from starlette.datastructures import State as State  # noqa: F401
-from starlette.datastructures import UploadFile as StarletteUploadFile
+from kernel.datastructures import URL as URL  # noqa: F401
+from kernel.datastructures import Address as Address  # noqa: F401
+from kernel.datastructures import FormData as FormData  # noqa: F401
+from kernel.datastructures import Headers as Headers  # noqa: F401
+from kernel.datastructures import QueryParams as QueryParams  # noqa: F401
+from kernel.datastructures import State as State  # noqa: F401
+from kernel.datastructures import UploadFile as StarletteUploadFile
 
 
 class UploadFile(StarletteUploadFile):

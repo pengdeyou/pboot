@@ -14,7 +14,7 @@ import uuid
 import weakref
 from datetime import date
 
-from starlette.responses import JSONResponse, Response
+from kernel.responses import JSONResponse, Response
 
 from pboot._internal.structures import http_date
 

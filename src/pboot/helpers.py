@@ -7,9 +7,9 @@ import posixpath
 import typing as t
 from urllib.parse import quote
 
-from starlette.datastructures import MutableHeaders
-from starlette.exceptions import HTTPException
-from starlette.responses import (
+from kernel.datastructures import MutableHeaders
+from kernel.exceptions import HTTPException
+from kernel.responses import (
     FileResponse,
     RedirectResponse,
     Response,

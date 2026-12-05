@@ -8,7 +8,7 @@ from typing import Annotated, Any, TypeGuard, TypeVar, Union, get_args, get_orig
 
 from pydantic import BaseModel
 from pydantic.version import VERSION as PYDANTIC_VERSION
-from starlette.datastructures import UploadFile
+from kernel.datastructures import UploadFile
 
 from pboot.types import UnionType
 

@@ -5,9 +5,9 @@ from time import time_ns
 from typing import TYPE_CHECKING, Annotated, Any
 
 from annotated_doc import Doc
-from starlette.exceptions import HTTPException, WebSocketException
-from starlette.requests import Request
-from starlette.websockets import WebSocket, WebSocketDisconnect
+from kernel.exceptions import HTTPException, WebSocketException
+from kernel.requests import Request
+from kernel.websockets import WebSocket, WebSocketDisconnect
 from typing_extensions import TypedDict
 
 from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError

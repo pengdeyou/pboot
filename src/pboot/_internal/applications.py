@@ -5,15 +5,15 @@ from enum import Enum
 from typing import Annotated, Any, Literal, TypeVar
 
 from annotated_doc import Doc
-from starlette.applications import Starlette
-from starlette.datastructures import State
-from starlette.exceptions import HTTPException
-from starlette.middleware import Middleware
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse, Response
-from starlette.routing import BaseRoute
-from starlette.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope, Send
+from kernel.applications import Starlette
+from kernel.datastructures import State
+from kernel.exceptions import HTTPException
+from kernel.middleware import Middleware
+from kernel.middleware.base import BaseHTTPMiddleware
+from kernel.requests import Request
+from kernel.responses import HTMLResponse, JSONResponse, Response
+from kernel.routing import BaseRoute
+from kernel.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope, Send
 from typing_extensions import deprecated
 
 from pboot import routing

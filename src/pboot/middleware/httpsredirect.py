@@ -1,3 +1,3 @@
-from starlette.middleware.httpsredirect import (  # noqa
+from kernel.middleware.httpsredirect import (  # noqa
     HTTPSRedirectMiddleware as HTTPSRedirectMiddleware,
 )

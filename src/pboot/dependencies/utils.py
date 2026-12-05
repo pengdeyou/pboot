@@ -41,18 +41,18 @@ from pydantic import (
 )
 from pydantic.fields import FieldInfo
 from pydantic_core import CoreSchema
-from starlette.background import BackgroundTasks as StarletteBackgroundTasks
-from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import (
+from kernel.background import BackgroundTasks as StarletteBackgroundTasks
+from kernel.concurrency import run_in_threadpool
+from kernel.datastructures import (
     FormData,
     Headers,
     ImmutableMultiDict,
     QueryParams,
     UploadFile,
 )
-from starlette.requests import HTTPConnection, Request
-from starlette.responses import Response
-from starlette.websockets import WebSocket
+from kernel.requests import HTTPConnection, Request
+from kernel.responses import Response
+from kernel.websockets import WebSocket
 from typing_inspection.typing_objects import is_typealiastype
 
 from pboot import params

@@ -187,7 +187,7 @@ def test_url_for_with_values(app):
 
 
 def test_url_for_static_file(app, tmp_dir):
-    from starlette.staticfiles import StaticFiles
+    from kernel.staticfiles import StaticFiles
 
     (tmp_dir / "style.css").write_text("body {}", encoding="utf-8")
     app.mount("/static", StaticFiles(directory=str(tmp_dir)), name="static")

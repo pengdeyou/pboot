@@ -9,7 +9,7 @@ import asyncio
 import json
 
 from pboot import Pboot
-from starlette.responses import JSONResponse
+from kernel.responses import JSONResponse
 
 
 def make_scope(path: str, method: str = "GET") -> dict:

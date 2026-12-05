@@ -8,7 +8,7 @@ import typing as t
 from collections.abc import MutableMapping
 from datetime import UTC, datetime
 
-from starlette.responses import Response
+from kernel.responses import Response
 
 from pboot._internal.structures import CallbackDict
 

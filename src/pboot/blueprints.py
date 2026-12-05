@@ -9,8 +9,8 @@ from __future__ import annotations
 import os
 import typing as t
 
-from starlette.exceptions import HTTPException
-from starlette.responses import Response
+from kernel.exceptions import HTTPException
+from kernel.responses import Response
 
 from .routing import APIRoute, APIRouter
 
@@ -380,7 +380,7 @@ class Blueprint:
         The filename comes from the URL, so it is not allowed to point
         outside the static folder.
         """
-        from starlette.responses import FileResponse
+        from kernel.responses import FileResponse
 
         if not self.static_folder:
             raise RuntimeError("No static folder is configured.")

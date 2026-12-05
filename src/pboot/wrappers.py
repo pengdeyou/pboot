@@ -10,13 +10,13 @@ from __future__ import annotations
 import typing as t
 from http import HTTPStatus
 
-from starlette.datastructures import UploadFile
-from starlette.exceptions import HTTPException as HTTPException
-from starlette.requests import Request as StarletteRequest
-from starlette.responses import Response as StarletteResponse
+from kernel.datastructures import UploadFile
+from kernel.exceptions import HTTPException as HTTPException
+from kernel.requests import Request as StarletteRequest
+from kernel.responses import Response as StarletteResponse
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from starlette.datastructures import QueryParams
+    from kernel.datastructures import QueryParams
 
 
 class Request(StarletteRequest):

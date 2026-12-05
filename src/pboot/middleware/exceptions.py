@@ -21,14 +21,14 @@ Starlette 的实现每请求都要做三件与“正常返回”无关的事：
 
 from __future__ import annotations
 
-from starlette._exception_handler import _lookup_exception_handler
-from starlette._utils import is_async_callable
-from starlette.concurrency import run_in_threadpool
-from starlette.exceptions import HTTPException
-from starlette.middleware.exceptions import ExceptionMiddleware
-from starlette.requests import Request
-from starlette.types import Message, Receive, Scope, Send
-from starlette.websockets import WebSocket
+from kernel._exception_handler import _lookup_exception_handler
+from kernel._utils import is_async_callable
+from kernel.concurrency import run_in_threadpool
+from kernel.exceptions import HTTPException
+from kernel.middleware.exceptions import ExceptionMiddleware
+from kernel.requests import Request
+from kernel.types import Message, Receive, Scope, Send
+from kernel.websockets import WebSocket
 
 
 class FastExceptionMiddleware(ExceptionMiddleware):
