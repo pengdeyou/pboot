@@ -1,7 +1,7 @@
 [project]
 name = "pboot"
-version = "6.5.0"
-description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
+version = "6.6.0"
+description = "An ASGI/RSGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE.txt"]
@@ -39,6 +39,8 @@ keywords = [
     "web",
     "framework",
     "asgi",
+    "rsgi",
+    "granian",
     "fastapi",
     "flask",
     "pydantic",
@@ -50,6 +52,8 @@ standard = [
     "httpx>=0.23.0,<1.0.0",
     "email-validator>=2.0.0",
 ]
+# Granian 的 RSGI 原生接口；`pboot run` 默认走它
+rsgi = ["granian>=2.8.10"]
 dotenv = ["python-dotenv"]
 # 只有配置了 telemetry 的应用才需要它，默认不装
 otel = ["opentelemetry-api>=1.44.0"]

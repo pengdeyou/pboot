@@ -1,6 +1,37 @@
 # 部署
 
-Pboot 是 ASGI 应用，用 uvicorn、gunicorn 或任何 ASGI 服务器运行。
+Pboot 同时实现两种服务器接口：同一个 `app` 对象交给 uvicorn / gunicorn 是 ASGI
+应用，交给 Granian 就是 RSGI 应用（对象上直接有 `__rsgi__`），不需要额外的适配层。
+
+## Granian（RSGI，默认）
+
+```console
+$ pip install "pboot[rsgi]"
+$ granian --interface rsgi app:app --host 0.0.0.0 --port 8000 --workers 4
+```
+
+或者用 `pboot run`，默认接口就是 rsgi：
+
+```console
+$ pboot --app app:app run --host 0.0.0.0 --port 8000 --workers 4
+```
+
+RSGI 下请求和响应都是原生调用：请求体读一次，普通响应一次 `response_bytes`，
+流式响应走 `response_stream`，`FileResponse` 走 `response_file`（交给服务器
+零拷贝发文件）。中间没有 ASGI 的 `receive()`/`send()` 消息往返。
+
+RSGI 协议本身的限制：
+
+| 能力 | RSGI | 说明 |
+| --- | --- | --- |
+| lifespan / `on_event` | ✓ | 走 Granian 的 `__rsgi_init__` / `__rsgi_del__`，每个 worker 各一次 |
+| WebSocket | ✓ | 收发、关闭都正常 |
+| 请求体流式读 | ✗ | 只能整块读，`request.stream()` 只产出一块 |
+| WebSocket 握手阶段返回 HTTP 响应 | ✗ | `websocket.http.response` 扩展不可用，改用 `close(code=...)` |
+| `http.response.push` / `early_hint` | ✗ | 无对应能力，忽略 |
+
+反过来，需要 ASGI 的场景（挂到别的 ASGI 容器、依赖某些 ASGI 中间件）继续用
+uvicorn 或 `granian --interface asgi`。
 
 ## uvicorn
 
@@ -14,10 +45,10 @@ $ uvicorn app:app --host 0.0.0.0 --port 8000
 $ uvicorn app:app --host 0.0.0.0 --port 8000 --workers 4
 ```
 
-或者用 `pboot run`：
+同样的多进程也能用 `pboot run` 起，显式指定 ASGI 接口：
 
 ```console
-$ pboot --app app run --host 0.0.0.0 --port 8000 --workers 4
+$ pboot --app app:app run --interface asgi --host 0.0.0.0 --port 8000 --workers 4
 ```
 
 ## gunicorn

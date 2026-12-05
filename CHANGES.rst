@@ -1,3 +1,27 @@
+Version 6.6.0
+-------------
+
+-   RSGI is now a first-class interface: ``Pboot`` implements Granian's
+    ``__rsgi__`` itself, so ``granian --interface rsgi app:app`` serves the
+    application with no ASGI wrapper object in between. The request is built
+    from the RSGI scope (``pboot.core.rsgi.build_scope``) and the response is a
+    single ``proto.response_*`` call: ``response_bytes`` for a normal response,
+    ``response_stream`` for streaming bodies, ``response_file`` through the
+    ``http.response.pathsend`` extension, ``response_empty`` for bodies the
+    server would drop anyway.
+-   RSGI has no lifespan protocol, so startup and shutdown ride on Granian's
+    ``__rsgi_init__`` / ``__rsgi_del__`` worker hooks. ``lifespan=`` and
+    ``on_event`` run once per worker, before the worker accepts connections;
+    telemetry is configured and flushed through the same path as ASGI.
+-   ``pboot run`` now serves over RSGI on Granian by default, with
+    ``--interface asgi`` to keep the ASGI path (Granian, or uvicorn when
+    Granian is not installed), plus ``--runtime-threads`` and ``--access-log``.
+    ``pboot[rsgi]`` installs Granian.
+-   WebSockets keep working over RSGI by translating RSGI's message objects into
+    the ASGI messages pboot expects. The ``websocket.http.response`` extension
+    is not available in RSGI, so a handshake cannot be rejected with an HTTP
+    response; ``close(code=...)`` is unaffected.
+
 Version 6.5.0
 -------------
 

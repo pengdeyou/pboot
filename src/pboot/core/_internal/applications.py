@@ -4,18 +4,6 @@ from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from enum import Enum
 from typing import Annotated, Any, Literal, TypeVar
 
-from pboot.typing.doc import Doc
-from pboot.kernel.applications import Starlette
-from pboot.kernel.datastructures import State
-from pboot.kernel.exceptions import HTTPException
-from pboot.kernel.middleware import Middleware
-from pboot.kernel.middleware.base import BaseHTTPMiddleware
-from pboot.kernel.requests import Request
-from pboot.kernel.responses import HTMLResponse, JSONResponse, Response
-from pboot.kernel.routing import BaseRoute
-from pboot.kernel.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope, Send
-from pboot.typing import deprecated
-
 from pboot.core import routing
 from pboot.core._internal.body_limit import AppBodyLimitMiddleware
 from pboot.core._internal.exception_handlers import (
@@ -38,6 +26,17 @@ from pboot.core.middleware.exceptions import ExceptionExitStackMiddleware
 from pboot.core.params import Depends
 from pboot.core.telemetry import TelemetryConfig
 from pboot.core.types import DecoratedCallable, IncEx
+from pboot.kernel.applications import Starlette
+from pboot.kernel.datastructures import State
+from pboot.kernel.exceptions import HTTPException
+from pboot.kernel.middleware import Middleware
+from pboot.kernel.middleware.base import BaseHTTPMiddleware
+from pboot.kernel.requests import Request
+from pboot.kernel.responses import HTMLResponse, JSONResponse, Response
+from pboot.kernel.routing import BaseRoute
+from pboot.kernel.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope, Send
+from pboot.typing import deprecated
+from pboot.typing.doc import Doc
 
 AppType = TypeVar("AppType", bound="Pboot")
 
@@ -1406,6 +1405,30 @@ class Pboot(PbootCompatMixin, Starlette):
             send=send,
             legacy_otel=_legacy_otel(self.middleware_stack),
         )
+
+    async def __rsgi__(self, scope: Any, proto: Any) -> None:
+        """Granian's native RSGI entry point.
+
+        ``granian --interface rsgi app:app`` finds this method on the app object
+        itself, so no ASGI wrapper is involved: the request is built from the
+        RSGI scope and answered with a single ``proto.response_*`` call. See
+        :mod:`pboot.core.rsgi`.
+        """
+        from pboot.core import rsgi
+
+        await rsgi.handle(self, scope, proto)
+
+    def __rsgi_init__(self, loop: Any) -> None:
+        """Granian worker hook: enter the lifespan context in this worker."""
+        from pboot.core import rsgi
+
+        rsgi.startup(self, loop)
+
+    def __rsgi_del__(self, loop: Any) -> None:
+        """Granian worker hook: leave the lifespan context, flushing telemetry."""
+        from pboot.core import rsgi
+
+        rsgi.shutdown(self, loop)
 
     def add_api_route(
         self,
