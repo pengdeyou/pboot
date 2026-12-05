@@ -18,7 +18,7 @@ if t.TYPE_CHECKING:  # pragma: no cover
 class PbootResponse:
     """A test response with a Flask-style API.
 
-    It wraps the underlying ``httpx`` response and adds the ``data``
+    It wraps the underlying test-client response and adds the ``data``
     attribute, which returns the raw response body.
     """
 

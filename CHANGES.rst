@@ -1,3 +1,13 @@
+Version 6.2.0
+-------------
+
+-   ``httpx2`` is no longer a dependency. The test client now runs on the small
+    HTTP client that ships with ``pboot-kernel``, so installing pboot pulls in
+    seven distributions instead of eight, and none of ``httpx2``'s own
+    transitive tree (``httpcore2``, ``idna``, ``truststore``).
+-   ``pboot-kernel`` is now required at ``>=3.1.0``, the release that dropped
+    ``httpx``.
+
 Version 6.1.4
 -------------
 
