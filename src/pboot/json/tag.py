@@ -50,7 +50,8 @@ from uuid import UUID
 
 from markupsafe import Markup
 
-from .._datastructures import http_date, parse_date
+from pboot._internal.structures import http_date, parse_date
+
 from . import dumps, loads
 
 

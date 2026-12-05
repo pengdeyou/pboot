@@ -18,6 +18,11 @@ from pboot._compat import (
     get_schema_from_model_field,
     lenient_issubclass,
 )
+from pboot._internal.utils import (
+    deep_dict_update,
+    generate_operation_id_for_path,
+    is_body_allowed_for_status_code,
+)
 from pboot.datastructures import DefaultPlaceholder, _Unset
 from pboot.dependencies.models import (
     Dependant,
@@ -41,11 +46,6 @@ from pboot.params import Body, ParamTypes
 from pboot.responses import Response
 from pboot.sse import _SSE_EVENT_SCHEMA
 from pboot.types import DependencyCacheKey, ModelNameMap
-from pboot.utils import (
-    deep_dict_update,
-    generate_operation_id_for_path,
-    is_body_allowed_for_status_code,
-)
 
 validation_error_definition = {
     "title": "ValidationError",

@@ -9,8 +9,8 @@ from anyio.to_thread import run_sync
 from opentelemetry import _logs, metrics, trace
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from pboot._internal.logger import logger
 from pboot.exceptions import PbootError
-from pboot.logger import logger
 from pboot.telemetry._api import TelemetryConfig, _unconfigured
 
 _lock = threading.RLock()

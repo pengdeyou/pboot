@@ -7,7 +7,7 @@ from starlette.middleware.body_limit import (
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from pboot.exception_handlers import http_exception_handler
+from pboot._internal.exception_handlers import http_exception_handler
 
 # Starlette has no public exception types for these two middleware signals.
 # Unknown exceptions must keep their normal handling.

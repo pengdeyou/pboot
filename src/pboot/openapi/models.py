@@ -5,7 +5,7 @@ from pydantic import AnyUrl, BaseModel, Field, GetJsonSchemaHandler
 from typing_extensions import deprecated as typing_deprecated
 
 from pboot._compat import with_info_plain_validator_function
-from pboot.logger import logger
+from pboot._internal.logger import logger
 from pboot.openapi._types import APIKeyIn as APIKeyIn
 from pboot.openapi._types import Example as Example
 from pboot.openapi._types import ParameterInType as ParameterInType

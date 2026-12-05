@@ -14,10 +14,10 @@ from pboot._compat import (
 from pboot.datastructures import DefaultPlaceholder, DefaultType
 from pboot.exceptions import PbootDeprecationWarning, PydanticV1NotSupportedError
 
-from ._compat import v2
+from .._compat import v2
 
 if TYPE_CHECKING:  # pragma: nocover
-    from .routing import APIRoute
+    from ..routing import APIRoute
 
 
 def is_body_allowed_for_status_code(status_code: int | str | None) -> bool:

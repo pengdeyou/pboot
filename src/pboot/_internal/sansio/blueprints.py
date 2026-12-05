@@ -2,6 +2,6 @@
 
 from __future__ import annotations
 
-from ..blueprints import Blueprint as SansioBlueprint
+from pboot.blueprints import Blueprint as SansioBlueprint
 
 __all__ = ["SansioBlueprint"]

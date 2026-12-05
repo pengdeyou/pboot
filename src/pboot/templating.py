@@ -2,7 +2,7 @@
 
 ``Jinja2Templates``/``Environment`` 的导入必然拉起 jinja2，实测约 40 ms；而绝大多数
 应用在 ``import pboot`` 时并不渲染模板。这里只做名字转发，真正的实现在
-``pboot._templating_impl``，第一次取名字时才导入。
+``pboot._internal.jinja``，第一次取名字时才导入。
 """
 
 import sys
@@ -25,7 +25,7 @@ __all__ = sorted(_LAZY_EXPORTS)
 
 def __getattr__(name: str) -> Any:
     if name in _LAZY_EXPORTS:
-        from pboot import _templating_impl
+        from pboot._internal import jinja as _templating_impl
 
         value = getattr(_templating_impl, name)
         sys.modules[__name__].__dict__[name] = value

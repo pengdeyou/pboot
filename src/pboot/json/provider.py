@@ -16,7 +16,7 @@ from datetime import date
 
 from starlette.responses import JSONResponse, Response
 
-from .._datastructures import http_date
+from pboot._internal.structures import http_date
 
 if t.TYPE_CHECKING:  # pragma: no cover
     from ..app import Pboot

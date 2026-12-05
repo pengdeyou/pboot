@@ -8,7 +8,7 @@ import os
 import types
 import typing as t
 
-from ._import import import_string
+from pboot._internal.importer import import_string
 
 if t.TYPE_CHECKING:  # pragma: no cover
     import typing_extensions as te

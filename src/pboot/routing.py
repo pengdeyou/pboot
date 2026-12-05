@@ -62,14 +62,20 @@ from starlette.websockets import WebSocket
 from typing_extensions import deprecated
 
 from pboot import params
-from pboot._body_limit import (
+from pboot._compat import ModelField, Undefined, lenient_issubclass
+from pboot._internal.body_limit import (
     get_body_limit_error,
     get_body_size_limit,
     validate_max_body_size,
     wrap_app_with_body_limit,
 )
-from pboot._compat import ModelField, Undefined, lenient_issubclass
-from pboot._form_limits import _FormLimits, _validate_form_limits
+from pboot._internal.form_limits import _FormLimits, _validate_form_limits
+from pboot._internal.utils import (
+    create_model_field,
+    generate_unique_id,
+    get_value_or_default,
+    is_body_allowed_for_status_code,
+)
 from pboot.datastructures import Default, DefaultPlaceholder
 from pboot.dependencies.models import (
     Dependant,
@@ -116,12 +122,6 @@ from pboot.telemetry._api import (
     _validation_failed,
 )
 from pboot.types import DecoratedCallable, IncEx
-from pboot.utils import (
-    create_model_field,
-    generate_unique_id,
-    get_value_or_default,
-    is_body_allowed_for_status_code,
-)
 
 
 async def _dispatch_route_exception(
@@ -801,9 +801,7 @@ def get_request_handler(
         solve_params = lean_params or lean_body
         read_body = lean_body
         endpoint_ctx = (
-            _extract_endpoint_context(endpoint)
-            if endpoint
-            else EndpointContext()
+            _extract_endpoint_context(endpoint) if endpoint else EndpointContext()
         )
 
         # 与 _build_response_args(_EMPTY_SOLVED_RESPONSE) 等价：占位响应的
@@ -3764,8 +3762,7 @@ class APIRouter(routing.Router):
         # 没有 included-router 上下文时可以直接用直线版匹配，省掉每候选路由一次
         # 上下文查找、一次 get_route_path 与逐参数 convert()。
         plain_match = (
-            route_path is not None
-            and _get_scope_effective_route_context(scope) is None
+            route_path is not None and _get_scope_effective_route_context(scope) is None
         )
         for route in _candidate_routes(scope, idx, route_path):
             if plain_match and type(route) is APIRoute:

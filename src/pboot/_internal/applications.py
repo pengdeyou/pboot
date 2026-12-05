@@ -10,7 +10,6 @@ from starlette.datastructures import State
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.middleware.exceptions import ExceptionMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import BaseRoute
@@ -18,16 +17,17 @@ from starlette.types import ASGIApp, ExceptionHandler, Lifespan, Receive, Scope,
 from typing_extensions import deprecated
 
 from pboot import routing
-from pboot._body_limit import AppBodyLimitMiddleware
-from pboot._form_limits import _FormLimits
-from pboot._version import __version__ as _package_version
-from pboot.compat import PbootCompatMixin, PbootRouter
-from pboot.datastructures import Default, DefaultPlaceholder
-from pboot.exception_handlers import (
+from pboot._internal.body_limit import AppBodyLimitMiddleware
+from pboot._internal.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
     websocket_request_validation_exception_handler,
 )
+from pboot._internal.flask_compat import PbootCompatMixin, PbootRouter
+from pboot._internal.form_limits import _FormLimits
+from pboot._internal.utils import generate_unique_id
+from pboot._internal.version import __version__ as _package_version
+from pboot.datastructures import Default, DefaultPlaceholder
 from pboot.exceptions import (
     PbootDeprecationWarning,
     RequestValidationError,
@@ -38,7 +38,6 @@ from pboot.middleware.exceptions import ExceptionExitStackMiddleware
 from pboot.params import Depends
 from pboot.telemetry import TelemetryConfig
 from pboot.types import DecoratedCallable, IncEx
-from pboot.utils import generate_unique_id
 
 AppType = TypeVar("AppType", bound="Pboot")
 
@@ -370,7 +369,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 ```python
                 from pboot import Depends, Pboot
 
-                from .dependencies import func_dep_1, func_dep_2
+                from ..dependencies import func_dep_1, func_dep_2
 
                 app = Pboot(dependencies=[Depends(func_dep_1), Depends(func_dep_2)])
                 ```
@@ -1755,8 +1754,8 @@ class Pboot(PbootCompatMixin, Starlette):
                 ```python
                 from pboot import Depends, Pboot
 
-                from .dependencies import get_token_header
-                from .internal import admin
+                from ..dependencies import get_token_header
+                from ..internal import admin
 
                 app = Pboot()
 
@@ -1797,7 +1796,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 ```python
                 from pboot import Pboot
 
-                from .internal import old_api
+                from ..internal import old_api
 
                 app = Pboot()
 
@@ -1823,7 +1822,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 ```python
                 from pboot import Pboot
 
-                from .internal import old_api
+                from ..internal import old_api
 
                 app = Pboot()
 
@@ -1851,7 +1850,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 from pboot import Pboot
                 from pboot.responses import ORJSONResponse
 
-                from .internal import old_api
+                from ..internal import old_api
 
                 app = Pboot()
 
@@ -1930,7 +1929,7 @@ class Pboot(PbootCompatMixin, Starlette):
         ```python
         from pboot import Pboot
 
-        from .users import users_router
+        from ..users import users_router
 
         app = Pboot()
 

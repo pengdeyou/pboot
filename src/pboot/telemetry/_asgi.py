@@ -13,7 +13,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from pboot._version import __version__
+from pboot._internal.version import __version__
 from pboot.telemetry._api import (
     _HTTP_METHODS,
     _REQUEST_TELEMETRY_KEY,

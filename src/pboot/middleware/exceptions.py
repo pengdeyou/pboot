@@ -82,6 +82,7 @@ class FastExceptionMiddleware(ExceptionMiddleware):
             # 复用的异常实例会跨请求累积 traceback，处理完就摘掉。
             exc.__traceback__ = None
 
+
 #: 写进 scope 的"响应是否已开始"标记，跨中间件读取。
 _RESPONSE_STARTED_KEY = "pboot.response_started"
 

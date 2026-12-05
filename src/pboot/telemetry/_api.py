@@ -148,7 +148,9 @@ def _request_key() -> object:
     return key
 
 
-def _get_request_telemetry(context: "Context | None" = None) -> _RequestTelemetry | None:
+def _get_request_telemetry(
+    context: "Context | None" = None,
+) -> _RequestTelemetry | None:
     from opentelemetry import context as otel_context
 
     value = otel_context.get_value(_request_key(), context)

@@ -426,7 +426,7 @@ class PbootGroup(click.Group):
 
 def get_version() -> str:
     """Return the version of Pboot."""
-    from ._version import __version__
+    from pboot._internal.version import __version__
 
     return __version__
 

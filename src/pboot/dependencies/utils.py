@@ -78,6 +78,8 @@ from pboot._compat import (
     serialize_sequence_value,
     value_is_sequence,
 )
+from pboot._internal.logger import logger
+from pboot._internal.utils import create_model_field, get_path_param_names
 from pboot.background import BackgroundTasks
 from pboot.concurrency import (
     _asynccontextmanager_with_shielded_exit,
@@ -97,10 +99,8 @@ from pboot.dependencies.models import (
     _UsesScopesCache,
 )
 from pboot.exceptions import DependencyScopeError
-from pboot.logger import logger
 from pboot.security.oauth2 import SecurityScopes
 from pboot.types import DependencyCacheKey, UnionType
-from pboot.utils import create_model_field, get_path_param_names
 
 multipart_not_installed_error = (
     'Form data requires "python-multipart" to be installed. \n'
@@ -838,9 +838,7 @@ def _validate_value_with_model_field(
         # 标量默认值深拷贝纯属浪费（deepcopy("a") 实测 0.5 µs），而且拷出来
         # 的对象和原对象等价。
         value = (
-            default
-            if type(default) in _IMMUTABLE_DEFAULT_TYPES
-            else deepcopy(default)
+            default if type(default) in _IMMUTABLE_DEFAULT_TYPES else deepcopy(default)
         )
         if not field.field_info.validate_default:
             return value, []
@@ -987,10 +985,13 @@ _PARAM_ARG_SPEC_CACHE: dict[int, tuple[ModelField, Any, Any, Any]] = {}
 
 def compile_param_specs(
     dependant: Dependant,
-) -> tuple[
-    tuple[tuple[ModelField, str, tuple[str, ...]], ...],
-    tuple[tuple[ModelField, str, tuple[str, ...]], ...],
-] | None:
+) -> (
+    tuple[
+        tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+        tuple[tuple[ModelField, str, tuple[str, ...]], ...],
+    ]
+    | None
+):
     """预编译 path/query 取参所需的 (字段, 别名, loc) 三元组。
 
     只覆盖"普通标量/序列参数、无参数模型、单别名"的情形——这正是绝大多数路由。
@@ -1065,10 +1066,15 @@ _DEFAULT_VALIDATE = 3  # 默认值也要过一遍校验器
 
 def _compile_param_specs(
     fields: Sequence[ModelField],
-) -> tuple[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int], ...] | None:
+) -> (
+    tuple[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int], ...]
+    | None
+):
     if not fields:
         return ()
-    specs: list[tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int]] = []
+    specs: list[
+        tuple[ModelField, str, str, tuple[str, ...], bool, bool, Any, int, int]
+    ] = []
     for field in fields:
         if _get_param_model(field) is not None:
             return None
@@ -1172,11 +1178,19 @@ def solve_param_fields(
         # 空 query string 时 ``QueryParams(b"")`` 要跑一遍 parse_qsl 再重建两个
         # 容器（实测 3.9 µs），而结果永远是空的多值字典，直接用共享实例。
         received = (
-            request.query_params
-            if request.scope["query_string"]
-            else _EMPTY_MULTIDICT
+            request.query_params if request.scope["query_string"] else _EMPTY_MULTIDICT
         )
-        for field, name, alias, loc, sequence, is_json, default, mode, conv in query_specs:
+        for (
+            field,
+            name,
+            alias,
+            loc,
+            sequence,
+            is_json,
+            default,
+            mode,
+            conv,
+        ) in query_specs:
             # 等价于 `_get_multidict_value()`：值只能是 str（或列表），不会是
             # FormData/Headers，所以这里把三种容器判断全部省掉。
             if sequence and not is_json:

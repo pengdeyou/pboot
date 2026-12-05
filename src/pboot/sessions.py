@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 from starlette.responses import Response
 
-from ._datastructures import CallbackDict
+from pboot._internal.structures import CallbackDict
 
 if t.TYPE_CHECKING:
     from itsdangerous import URLSafeTimedSerializer

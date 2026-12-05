@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import typing as t
 
-from ._local import LocalProxy
+from pboot._internal.local import LocalProxy
+
 from .ctx import _cv_app
 
 if t.TYPE_CHECKING:  # pragma: no cover

@@ -128,7 +128,7 @@ def test_middleware_stack_is_two_layers_thick():
 
 def test_flask_context_off_strips_the_compat_wrapper():
     """ctx 关闭时该路由的兼容层包装器被整个摘掉（幂等）。"""
-    from pboot.compat import PbootAPIRoute
+    from pboot._internal.flask_compat import PbootAPIRoute
 
     app = Pboot(flask_context=False)
 
@@ -148,7 +148,7 @@ def test_flask_context_off_strips_the_compat_wrapper():
 
 def test_flask_context_on_keeps_the_compat_wrapper():
     """ctx 打开时包装器必须留着，否则 Flask 钩子就不跑了。"""
-    from pboot.compat import PbootAPIRoute
+    from pboot._internal.flask_compat import PbootAPIRoute
 
     app = Pboot(flask_context=True)
     calls = []

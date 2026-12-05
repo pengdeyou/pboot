@@ -333,7 +333,7 @@ Unreleased
     instead of an ``OAuthFlowsModel()`` instance built at class creation.
     ``openapi.utils`` and ``openapi.docs`` are imported from ``Pboot.openapi()``
     and the documentation routes now. ``pboot.templating`` became a facade over
-    ``pboot._templating_impl`` so jinja2 (40 ms) is loaded on first use, with
+    ``pboot._internal.jinja`` so jinja2 (40 ms) is loaded on first use, with
     ``jinja_environment`` a lazy descriptor; ``jinja2`` is not in
     ``sys.modules`` after ``import pboot`` any more. ``telemetry._api`` keeps
     its OpenTelemetry annotations as strings and creates the context key on
@@ -348,6 +348,29 @@ Unreleased
     parameter snapshots byte identical, and ``/openapi.json``, ``/docs``,
     ``/redoc``, every security scheme, the template helpers and
     ``python -m pboot --help`` all checked by hand.
+
+-   Layout. The package now has one boundary instead of forty-three flat modules:
+    the package root is the public surface, ``_internal/`` is everything else.
+    Twelve modules that nothing outside Pboot imports moved there under clearer
+    names — ``compat.py`` became ``_internal/flask_compat.py`` (it was one letter
+    away from the unrelated ``_compat/`` pydantic shims), ``applications.py``
+    became ``_internal/applications.py`` so ``app.py`` is the single module that
+    defines the public ``Pboot``, ``_templating_impl.py`` became
+    ``_internal/jinja.py``, and the Werkzeug stand-ins lost their underscores now
+    that the package says it: ``_local`` → ``local``, ``_import`` → ``importer``,
+    ``_datastructures`` → ``structures``. The 3.x ``sansio`` aliases moved with
+    them. Every remaining root module is now a name somebody writes in their own
+    code, either Flask's (``config``, ``globals``, ``blueprints``, ``sessions``,
+    ``signals``, ``templating``, ``views``, ``wrappers``, ``helpers``,
+    ``debughelpers``) or FastAPI/Starlette's (``routing``, ``responses``,
+    ``requests``, ``datastructures``, ``websockets``, ``sse``, ``staticfiles``,
+    ``testclient``, ``types``, ``typing``, ``concurrency``, ``background``,
+    ``encoders``, ``exceptions``, ``params``, ``param_functions``); the rule and
+    the old-to-new table live in ``docs/module-layout.md``. Import paths in the
+    table are the only break, no behaviour changed: 391 tests green, the body and
+    parameter snapshots byte identical, all 83 modules import cleanly, and
+    ``import pboot`` still costs the same 468–527 ms measured after the previous
+    pass.
 
 Version 4.3.2
 -------------
@@ -646,4 +669,4 @@ Released 2026-12-02
     attributes.
 
 -   Werkzeug is no longer a dependency. The few helpers that were used
-    from it live in ``pboot._datastructures`` now.
+    from it live in ``pboot._internal.structures`` now.

@@ -9,12 +9,12 @@ import sys
 
 from starlette import status as status
 
+from pboot._internal.applications import Pboot as Pboot
+from pboot._internal.version import __version__ as __version__
+
 from . import app as app
 from . import json as json
 from . import logging as logging
-from . import sansio as sansio
-from ._version import __version__ as __version__
-from .applications import Pboot as Pboot
 from .background import BackgroundTasks as BackgroundTasks
 from .blueprints import Blueprint as Blueprint
 from .config import Config as Config

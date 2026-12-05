@@ -151,12 +151,12 @@ exclude_also = [
 python_version = "3.11"
 # 只检查 Pboot 自己维护的代码, FastAPI 派生的部分由上游保证
 files = [
-    "src/pboot/_datastructures.py",
-    "src/pboot/_import.py",
-    "src/pboot/_local.py",
+    "src/pboot/_internal/flask_compat.py",
+    "src/pboot/_internal/importer.py",
+    "src/pboot/_internal/local.py",
+    "src/pboot/_internal/structures.py",
     "src/pboot/blueprints.py",
     "src/pboot/cli.py",
-    "src/pboot/compat.py",
     "src/pboot/config.py",
     "src/pboot/ctx.py",
     "src/pboot/debughelpers.py",

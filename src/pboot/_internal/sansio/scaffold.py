@@ -7,6 +7,6 @@ that are now part of :class:`pboot.Blueprint` and
 
 from __future__ import annotations
 
-from ..blueprints import Blueprint as Scaffold
+from pboot.blueprints import Blueprint as Scaffold
 
 __all__ = ["Scaffold"]

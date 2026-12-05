@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import sys
 
-from .applications import Pboot as Pboot
+from pboot._internal.applications import Pboot as Pboot
+
 from .blueprints import Blueprint as Blueprint
 from .config import Config as Config
 from .config import ConfigAttribute as ConfigAttribute

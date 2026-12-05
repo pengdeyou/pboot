@@ -5,9 +5,9 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.status import WS_1008_POLICY_VIOLATION
 
+from pboot._internal.utils import is_body_allowed_for_status_code
 from pboot.encoders import jsonable_encoder
 from pboot.exceptions import RequestValidationError, WebSocketRequestValidationError
-from pboot.utils import is_body_allowed_for_status_code
 from pboot.websockets import WebSocket
 
 #: Flask / Werkzeug 的默认错误描述

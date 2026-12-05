@@ -13,12 +13,12 @@ from jinja2 import BaseLoader, Template, TemplateNotFound
 from jinja2 import Environment as BaseEnvironment
 from starlette.templating import Jinja2Templates as Jinja2Templates  # noqa
 
-from .globals import current_app
-from .helpers import stream_with_context as stream_with_context
-from .signals import before_render_template, template_rendered
+from ..globals import current_app
+from ..helpers import stream_with_context as stream_with_context
+from ..signals import before_render_template, template_rendered
 
 if t.TYPE_CHECKING:  # pragma: no cover
-    from .app import Pboot
+    from ..app import Pboot
 
 
 class Environment(BaseEnvironment):
@@ -62,7 +62,7 @@ class DispatchingJinjaLoader(BaseLoader):
     def _get_source_explained(
         self, environment: BaseEnvironment, template: str
     ) -> tuple[str, str | None, t.Callable[[], bool] | None]:
-        from .debughelpers import explain_template_loading_attempts
+        from ..debughelpers import explain_template_loading_attempts
 
         attempts: list[t.Any] = []
         found: tuple[str, str | None, t.Callable[[], bool] | None] | None = None

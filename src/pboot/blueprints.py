@@ -21,10 +21,10 @@ if t.TYPE_CHECKING:  # pragma: no cover
 def _route_class() -> type[t.Any]:
     """The route class used for the FastAPI style routes of a blueprint.
 
-    It is imported lazily, because :mod:`pboot.compat` imports this module.
+    It is imported lazily, because :mod:`pboot._internal.flask_compat` imports this module.
     """
     try:
-        from .compat import PbootAPIRoute
+        from pboot._internal.flask_compat import PbootAPIRoute
     except ImportError:  # pragma: no cover - during a circular import
         return APIRoute
 
