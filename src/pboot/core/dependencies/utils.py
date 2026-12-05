@@ -27,7 +27,7 @@ from typing import (
     get_origin,
 )
 
-from pydantic_core import CoreSchema
+from pboot.validator.core import CoreSchema
 
 from pboot.aio import CancelScope
 from pboot.core import params

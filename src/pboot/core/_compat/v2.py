@@ -18,10 +18,10 @@ from pboot.validator._internal._schema_generation_shared import (  # type: ignor
 from pboot.validator.fields import FieldInfo as FieldInfo
 from pboot.validator.json_schema import GenerateJsonSchema as _GenerateJsonSchema
 from pboot.validator.json_schema import JsonSchemaValue as JsonSchemaValue
-from pydantic_core import CoreSchema as CoreSchema
-from pydantic_core import PydanticUndefined
-from pydantic_core import Url as Url
-from pydantic_core.core_schema import (
+from pboot.validator.core import CoreSchema as CoreSchema
+from pboot.validator.core import PydanticUndefined
+from pboot.validator.core import Url as Url
+from pboot.validator.core.core_schema import (
     with_info_plain_validator_function as with_info_plain_validator_function,
 )
 

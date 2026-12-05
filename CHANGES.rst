@@ -1,3 +1,13 @@
+Version 6.5.0
+-------------
+
+-   ``pydantic-core`` is no longer a dependency of the whole stack. The Rust
+    core is now the in-house ``pboot-validator-core`` (fork of pydantic-core
+    2.50.5) imported as ``pboot.validator.core``; the three imports in
+    ``pboot.core`` moved to the new path, and ``pboot-validator>=2.3.0`` is
+    required so the old ``pydantic_core``-based release cannot be resolved
+    alongside it.
+
 Version 6.4.3
 -------------
 

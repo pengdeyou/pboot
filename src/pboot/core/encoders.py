@@ -22,7 +22,7 @@ from pboot.typing.doc import Doc
 from pboot.validator import BaseModel
 from pboot.validator.networks import AnyUrl, NameEmail
 from pboot.validator.types import SecretBytes, SecretStr
-from pydantic_core import PydanticUndefinedType
+from pboot.validator.core import PydanticUndefinedType
 
 from pboot.core.exceptions import PydanticV1NotSupportedError
 from pboot.core.types import IncEx

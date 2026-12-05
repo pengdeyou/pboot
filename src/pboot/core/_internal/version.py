@@ -16,9 +16,9 @@ try:
     from importlib.metadata import PackageNotFoundError
     from importlib.metadata import version as _dist_version
 except ImportError:  # pragma: no cover - Python < 3.8
-    __version__ = "6.4.3"
+    __version__ = "6.5.0"
 else:
     try:
         __version__ = _dist_version("pboot")
     except PackageNotFoundError:
-        __version__ = "6.4.3"
+        __version__ = "6.5.0"
