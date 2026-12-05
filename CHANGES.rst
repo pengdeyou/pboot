@@ -300,6 +300,28 @@ Unreleased
     values whose error dicts must match key for key — with zero differences, on
     top of 391 green tests and byte identical body and parameter snapshots.
 
+-   Performance, eighteenth pass, on route dispatch. Two things were computed
+    and then thrown away on every request. ``_route_selected()`` was called with
+    freshly built arguments — ``getattr(route, "path_format", None)``, an
+    ``isinstance`` and a keyword dict, 0.58 µs — even when the application has
+    no telemetry at all, in which case the function returns on its first line;
+    the call is now guarded the way the static route branch already guarded it.
+    ``Router.app`` computed ``get_route_path(scope)`` for the static route
+    lookup and ``_candidate_routes()`` computed it again (0.23 µs a call); the
+    value is passed down instead. Matching itself no longer goes through
+    starlette's ``Route.matches`` when the caller already knows the two things
+    that function exists to work out: ``APIRoute.matches_path()`` takes the path
+    as an argument, skips the included-router context lookup, and skips the
+    per-parameter ``convert()`` loop when every placeholder is a
+    ``StringConvertor`` (whose ``convert`` is the identity). Each parameterised
+    route match drops from 3.6–4.0 to 2.47 µs in a same process tight loop, so
+    about 2 µs comes off every such request together with the two smaller
+    items. Semantics are unchanged: 391 tests green, the body and parameter
+    snapshots byte identical, and an 18 case routing differential — static and
+    parameterised routes, a wrong path type, 405 with its ``Allow`` header,
+    slash redirects, HEAD, OPTIONS, an included router prefix and an unknown
+    path — matching the previous build line for line.
+
 Version 4.3.2
 -------------
 

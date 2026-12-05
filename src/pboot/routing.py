@@ -41,6 +41,7 @@ from starlette import routing
 from starlette._exception_handler import wrap_app_handling_exceptions
 from starlette._utils import get_route_path, is_async_callable
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
+from starlette.convertors import StringConvertor
 from starlette.datastructures import URL, URLPath
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
@@ -1660,7 +1661,9 @@ def _pos(entry: tuple[int, Any]) -> int:
 
 
 def _candidate_routes(
-    scope: Scope, index: tuple[dict, int, dict[str, tuple], tuple, int]
+    scope: Scope,
+    index: tuple[dict, int, dict[str, tuple], tuple, int],
+    path: str | None = None,
 ) -> list[BaseRoute] | tuple:
     """Narrow the routes that can possibly match this request.
 
@@ -1668,7 +1671,8 @@ def _candidate_routes(
     starts with a different one, so only that segment's bucket plus the wildcard
     routes have to be tried. Everything else keeps the original full scan.
     """
-    path = get_route_path(scope)
+    # 调用方通常已经算过 route_path（静态索引要用），传进来就省一次切片。
+    path = get_route_path(scope) if path is None else path
     segment = "" if path == "/" else path[1:].split("/", 1)[0] if path else ""
     candidates = index[2].get(segment)
     if candidates is None:
@@ -2055,6 +2059,41 @@ class APIRoute(routing.Route):
         if match != Match.NONE:
             child_scope["route"] = self
         return match, child_scope
+
+    def matches_path(self, scope: Scope, route_path: str) -> tuple[Match, Scope]:
+        """`matches()` 的直线版：调用方已经算好路径、且没有 included-router 上下文。
+
+        两条快路：``route_path`` 不再从 scope 里重新拼（省一次 ``get_route_path``），
+        路径里的占位符全是 ``StringConvertor`` 时不再逐个调 ``convert()``
+        （它就是原样返回）。其余分支与 starlette 的 ``Route.matches`` 逐行一致。
+        """
+        match = self.path_regex.match(route_path)
+        if match is None:
+            return Match.NONE, {}
+        matched_params = match.groupdict()
+        plain = getattr(self, "_pboot_plain_conv", None)
+        if plain is None:
+            plain = self._pboot_plain_conv = all(
+                type(convertor) is StringConvertor
+                for convertor in self.param_convertors.values()
+            )
+        if plain:
+            base = scope.get("path_params")
+            path_params = dict(base) if base else {}
+            path_params.update(matched_params)
+        else:
+            for key, value in matched_params.items():
+                matched_params[key] = self.param_convertors[key].convert(value)
+            path_params = dict(scope.get("path_params", {}))
+            path_params.update(matched_params)
+        child_scope = {
+            "endpoint": self.endpoint,
+            "path_params": path_params,
+            "route": self,
+        }
+        if self.methods and scope["method"] not in self.methods:
+            return Match.PARTIAL, child_scope
+        return Match.FULL, child_scope
 
     async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         effective_context = _get_scope_effective_route_context(scope)
@@ -3696,8 +3735,10 @@ class APIRouter(routing.Router):
         idx = self._static_route_index
         if idx is None or idx[4] != len(self.routes):
             idx = self._build_route_index()
+        route_path: str | None = None
         if scope["type"] == "http" and not scope.get("root_path"):
-            hit = idx[0].get((scope["method"], get_route_path(scope)))
+            route_path = get_route_path(scope)
+            hit = idx[0].get((scope["method"], route_path))
             if hit is not None and hit[0] < idx[1]:
                 route = hit[1]
                 # 等价于 _update_scope(scope, {...})：这个子 scope 里没有
@@ -3720,15 +3761,27 @@ class APIRouter(routing.Router):
                 return
 
         partial: tuple[BaseRoute, Scope] | None = None
-        for route in _candidate_routes(scope, idx):
-            match, child_scope = route.matches(scope)
+        # 没有 included-router 上下文时可以直接用直线版匹配，省掉每候选路由一次
+        # 上下文查找、一次 get_route_path 与逐参数 convert()。
+        plain_match = (
+            route_path is not None
+            and _get_scope_effective_route_context(scope) is None
+        )
+        for route in _candidate_routes(scope, idx, route_path):
+            if plain_match and type(route) is APIRoute:
+                match, child_scope = route.matches_path(scope, route_path)  # ty: ignore[invalid-argument-type]
+            else:
+                match, child_scope = route.matches(scope)
             if match == Match.FULL:
                 _update_scope(scope, child_scope)
-                _route_selected(
-                    scope=scope,
-                    path=getattr(route, "path_format", None),
-                    mount=isinstance(route, routing.Mount),
-                )
+                # 没有遥测时 _route_selected 只会立刻返回，别为它算两个参数
+                # 再打包一次关键字参数。
+                if scope.get("pboot.telemetry") is not None:
+                    _route_selected(
+                        scope=scope,
+                        path=getattr(route, "path_format", None),
+                        mount=isinstance(route, routing.Mount),
+                    )
                 await route.handle(scope, receive, send)
                 return
             if match == Match.PARTIAL and partial is None:
@@ -3737,11 +3790,12 @@ class APIRouter(routing.Router):
         if partial is not None:
             route, child_scope = partial
             _update_scope(scope, child_scope)
-            _route_selected(
-                scope=scope,
-                path=getattr(route, "path_format", None),
-                mount=isinstance(route, routing.Mount),
-            )
+            if scope.get("pboot.telemetry") is not None:
+                _route_selected(
+                    scope=scope,
+                    path=getattr(route, "path_format", None),
+                    mount=isinstance(route, routing.Mount),
+                )
             await route.handle(scope, receive, send)
             return
 
