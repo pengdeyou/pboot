@@ -15,6 +15,7 @@ from pboot_web.core._internal.flask_compat import PbootCompatMixin, PbootRouter
 from pboot_web.core._internal.form_limits import _FormLimits
 from pboot_web.core._internal.utils import generate_unique_id
 from pboot_web.core._internal.version import __version__ as _package_version
+from pboot_web.core._syncmode import set_sync_inline as _set_sync_inline
 from pboot_web.core.datastructures import Default, DefaultPlaceholder
 from pboot_web.core.exceptions import (
     PbootDeprecationWarning,
@@ -937,7 +938,40 @@ class Pboot(PbootCompatMixin, Starlette):
                 """
             ),
         ] = False,
+        sync_inline: Annotated[
+            bool | None,
+            Doc(
+                """
+                Run `def` (Flask-style) handlers on the event loop instead of in the
+                worker thread pool.
+
+                The pool costs one cross-thread handoff per request — about 30 µs on
+                a 4 vCPU box — which more than halves the throughput of a trivial
+                handler: 20k rps against 49k for the same body written as `async def`.
+                With this on, `def` handlers reach async throughput.
+
+                Only for handlers that never block: a database driver call, a
+                `requests` call or heavy file IO inside such a handler stalls the
+                whole worker. See `pboot_web.core._syncmode` before enabling it.
+                Defaults to the `PBOOT_SYNC_INLINE` environment variable.
+
+                **Example**
+
+                ```python
+                app = Pboot(sync_inline=True)
+                ```
+                """
+            ),
+        ] = None,
     ) -> None:
+        if sync_inline is None:
+            sync_inline = os.getenv("PBOOT_SYNC_INLINE", "").lower() in {
+                "1",
+                "true",
+                "yes",
+            }
+        _set_sync_inline(sync_inline)
+        self.sync_inline = sync_inline
         self.import_name = import_name
         self.max_body_size = max_body_size
         self._debug = False

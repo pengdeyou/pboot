@@ -38,6 +38,7 @@ import pboot_web.aio
 from pboot_web.aio.abc import ObjectReceiveStream
 from pboot_web.core import params
 from pboot_web.core._compat import ModelField, Undefined, lenient_issubclass
+from pboot_web.core._syncmode import sync_inline as _sync_inline
 from pboot_web.core._internal.body_limit import (
     get_body_limit_error,
     get_body_size_limit,
@@ -163,11 +164,17 @@ def request_response(
     reads ``pboot_inner_astack`` / ``pboot_function_astack`` for them, and
     creating two stacks per request is measurable.
     """
-    f: Callable[[Request], Awaitable[Response]] = (
-        func  # type: ignore[assignment]
-        if is_async_callable(func)
-        else functools.partial(run_in_threadpool, func)  # type: ignore[call-arg]
-    )  # ty: ignore[invalid-assignment]
+    if is_async_callable(func):
+        f: Callable[[Request], Awaitable[Response]] = func  # type: ignore[assignment]
+    elif _sync_inline():
+        # 同步处理器内联执行：省掉每请求一次跨线程交接，只适合非阻塞的处理器。
+        _sync_func = func
+
+        async def f(request: Request) -> Response:  # type: ignore[misc]
+            return _sync_func(request)  # type: ignore[return-value]
+
+    else:
+        f = functools.partial(run_in_threadpool, func)  # type: ignore[call-arg, assignment]
 
     if not stacks:
 
@@ -509,6 +516,8 @@ async def run_endpoint_function(
     if is_coroutine:
         with _operation(name="endpoint", function=dependant.call):
             return await dependant.call(**values)
+    elif _sync_inline():
+        return _run_sync_endpoint(function=dependant.call, arguments=values)
     else:
         return await run_in_threadpool(
             _run_sync_endpoint, function=dependant.call, arguments=values

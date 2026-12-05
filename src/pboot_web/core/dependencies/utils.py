@@ -54,6 +54,7 @@ from pboot_web.core._compat import (
     value_is_sequence,
 )
 from pboot_web.core._internal.utils import create_model_field, get_path_param_names
+from pboot_web.core._syncmode import sync_inline as _sync_inline
 from pboot_web.core.background import BackgroundTasks
 from pboot_web.core.concurrency import (
     _asynccontextmanager_with_shielded_exit,
@@ -720,7 +721,9 @@ async def solve_dependencies(
                 async with use_sub_dependant.concurrency.get_semaphore():
                     solved = await call(**solved_result.values)
         else:
-            if use_sub_dependant.concurrency is None:
+            if use_sub_dependant.concurrency is None and _sync_inline():
+                solved = call(**solved_result.values)
+            elif use_sub_dependant.concurrency is None:
                 solved = await run_in_threadpool(call, **solved_result.values)
             else:
                 async with use_sub_dependant.concurrency.get_semaphore():
