@@ -1,8 +1,11 @@
 """Pboot framework, high performance, easy to learn, fast to code, ready for production.
 
-Pboot is built on FastAPI, Starlette and Pydantic, and adds a
-Flask-style application API: application contexts, sessions, templates,
-blueprints, signals, a test client and a command line interface.
+Pboot keeps the FastAPI and Starlette API surface and adds a Flask-style
+application layer on top: application contexts, sessions, templates,
+blueprints, signals, a test client and a command line interface. Its ASGI
+layer, validation and template engine are pboot's own forks (``kernel``,
+``validator`` and ``view``), so the framework does not depend on the
+upstream packages and can change below the API without waiting for them.
 """
 
 import sys

@@ -1,5 +1,5 @@
-Unreleased
-----------
+Version 5.0.0
+-------------
 
 -   Import path. The package itself is now ``core``: ``from pboot import Pboot``
     becomes ``from core import Pboot``, matching the one word import names the

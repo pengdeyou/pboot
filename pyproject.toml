@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "4.3.2"
+version = "5.0.0"
 description = "A Pydantic/FastAPI-based framework for building complex web applications."
 readme = "README.md"
 license = "BSD-3-Clause"
