@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pboot_validator import BaseModel, Field
 
 from pboot import APIRouter, Depends, Header, HTTPException, Query, WebSocket
 from pboot.sse import EventSourceResponse, ServerSentEvent

@@ -1,7 +1,7 @@
 from typing import Annotated, Any
 
 from annotated_doc import Doc
-from pydantic import AfterValidator, BaseModel, Field, model_validator
+from pboot_validator import AfterValidator, BaseModel, Field, model_validator
 from kernel.responses import StreamingResponse
 
 # Canonical SSE event schema matching the OpenAPI 3.2 spec

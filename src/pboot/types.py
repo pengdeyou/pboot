@@ -3,8 +3,8 @@ from collections.abc import Callable
 from enum import Enum
 from typing import Any, TypeVar, Union
 
-from pydantic import BaseModel
-from pydantic.main import IncEx as IncEx
+from pboot_validator import BaseModel
+from pboot_validator.main import IncEx as IncEx
 
 DecoratedCallable = TypeVar("DecoratedCallable", bound=Callable[..., Any])
 UnionType = getattr(types, "UnionType", Union)

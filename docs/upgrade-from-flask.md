@@ -119,7 +119,7 @@ $ python tools/flask2pboot.py myproject/
 
 ```python
 from pboot import Pboot
-from pydantic import BaseModel
+from pboot_validator import BaseModel
 
 app = Pboot()
 

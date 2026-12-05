@@ -415,6 +415,31 @@ Unreleased
     391 tests still pass, and the request body and parameter snapshots stay
     byte identical.
 
+-   Dependencies. Pydantic is no longer a dependency either: validation now comes
+    from ``pboot-validator``, a fork of Pydantic 2.14.4 whose import package is
+    named ``pboot_validator``. ``Field``, ``BaseModel``, the validator
+    decorators, JSON Schema generation and the error format are all upstream
+    code — only the import path moved — and ``pyproject.toml`` asks for
+    ``pboot-validator>=1.0.1`` instead of ``pydantic>=2.9.0``.
+
+    This one has a migration cost the Starlette swap did not: application code
+    that says ``from pydantic import BaseModel`` has to say
+    ``from pboot_validator import BaseModel``, because a model built by the real
+    pydantic is not recognised by this engine. That failure used to be silent
+    and badly misleading — the model was classified as a scalar and promoted to
+    a query parameter, so a ``POST`` with a perfectly good JSON body answered
+    ``422 {"loc": ["query", "item"], "type": "missing"}``. It now raises
+    ``ForeignModelError`` at route registration and names the fix.
+    ``_compat/shared.py`` reads ``UPSTREAM_VERSION`` rather than ``VERSION`` for
+    feature gates, since the fork's own version line is ``1.0.x`` and says
+    nothing about the upstream feature set.
+
+    Verified the same way as the Starlette swap: 394 tests pass, with both
+    upstream ``starlette`` and ``pydantic`` blocked in ``sys.meta_path`` 391
+    pass (the three that need the real pydantic to build a control-case model
+    skip), and the request body and parameter snapshots stay byte identical.
+    ``import pboot`` comes in at 248-320 ms.
+
 -   Layout. The package now has one boundary instead of forty-three flat modules:
     the package root is the public surface, ``_internal/`` is everything else.
     Twelve modules that nothing outside Pboot imports moved there under clearer

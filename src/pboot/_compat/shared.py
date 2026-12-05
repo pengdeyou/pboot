@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import is_dataclass
 from typing import Annotated, Any, TypeGuard, TypeVar, Union, get_args, get_origin
 
-from pydantic import BaseModel
-from pydantic.version import VERSION as PYDANTIC_VERSION
+from pboot_validator import BaseModel
+from pboot_validator.version import UPSTREAM_VERSION as PYDANTIC_VERSION
 from kernel.datastructures import UploadFile
 
 from pboot.types import UnionType
@@ -21,6 +21,8 @@ WithArgsTypes: tuple[Any, ...] = (
     types.UnionType,
 )  # pyright: ignore[reportAttributeAccessIssue]
 
+# pboot_validator 是 Pydantic 的 fork：它自己的 VERSION 是 1.0.x，跟上游特性集无关。
+# 这里拿到的是"被 fork 的上游 API 级别"（2.14），特性门控必须按它判断。
 PYDANTIC_VERSION_MINOR_TUPLE = tuple(int(x) for x in PYDANTIC_VERSION.split(".")[:2])
 
 
@@ -201,7 +203,7 @@ def is_pydantic_v1_model_instance(obj: Any) -> bool:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            from pydantic import v1
+            from pboot_validator import v1
     except ImportError:  # pragma: no cover
         return False
     return isinstance(obj, v1.BaseModel)
@@ -213,7 +215,7 @@ def is_pydantic_v1_model_class(cls: Any) -> bool:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            from pydantic import v1
+            from pboot_validator import v1
     except ImportError:  # pragma: no cover
         return False
     return lenient_issubclass(cls, v1.BaseModel)
@@ -231,4 +233,24 @@ def annotation_is_pydantic_v1(annotation: Any) -> bool:
         for sub_annotation in get_args(annotation):
             if annotation_is_pydantic_v1(sub_annotation):
                 return True
+    return False
+
+
+def is_foreign_pydantic_model(annotation: Any) -> bool:
+    """判断 annotation 是不是由真正的 pydantic 包建出来的模型。
+
+    pboot 的校验层是 pboot_validator（pydantic 的 fork）。两套类型系统互不认：
+    真 pydantic 的模型既不是 pboot_validator.BaseModel 的子类，也没有
+    pboot_validator 的 core schema 钩子，走到参数解析里会被当成"标量"而落成
+    query 参数——报出来的错是 ``{"loc": ["query", "item"], "type": "missing"}``，
+    跟真正的原因差着十万八千里。所以在建字段这一处直接拦住，明说怎么改。
+    """
+    if not isinstance(annotation, type):
+        return False
+    for base in annotation.__mro__:
+        if base.__name__ != "BaseModel":
+            continue
+        module = getattr(base, "__module__", "") or ""
+        if module == "pydantic" or module.startswith("pydantic."):
+            return True
     return False

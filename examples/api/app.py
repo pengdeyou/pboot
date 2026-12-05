@@ -7,7 +7,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, Field
+from pboot_validator import BaseModel, Field
 
 from pboot import Depends, Pboot, Query
 

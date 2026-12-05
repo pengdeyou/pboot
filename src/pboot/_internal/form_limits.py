@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from annotated_doc import Doc
-from pydantic import ConfigDict, NonNegativeInt, TypeAdapter, with_config
+from pboot_validator import ConfigDict, NonNegativeInt, TypeAdapter, with_config
 from typing_extensions import TypedDict
 
 

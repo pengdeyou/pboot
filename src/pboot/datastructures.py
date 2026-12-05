@@ -2,7 +2,7 @@ from collections.abc import Callable, Mapping
 from typing import Annotated, Any, BinaryIO, TypeVar, cast
 
 from annotated_doc import Doc
-from pydantic import GetJsonSchemaHandler
+from pboot_validator import GetJsonSchemaHandler
 from kernel.datastructures import URL as URL  # noqa: F401
 from kernel.datastructures import Address as Address  # noqa: F401
 from kernel.datastructures import FormData as FormData  # noqa: F401

@@ -5274,7 +5274,7 @@ class APIRouter(routing.Router):
 
         ```python
         from pboot import APIRouter, Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -5682,7 +5682,7 @@ class APIRouter(routing.Router):
 
         ```python
         from pboot import APIRouter, Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -6896,7 +6896,7 @@ class APIRouter(routing.Router):
 
         ```python
         from pboot import APIRouter, Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -7304,7 +7304,7 @@ class APIRouter(routing.Router):
 
         ```python
         from pboot import APIRouter, Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -7712,7 +7712,7 @@ class APIRouter(routing.Router):
 
         ```python
         from pboot import APIRouter, Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str

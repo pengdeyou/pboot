@@ -2,7 +2,7 @@ import re
 import warnings
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic.fields import FieldInfo
+from pboot_validator.fields import FieldInfo
 
 import pboot
 from pboot._compat import (
@@ -10,9 +10,14 @@ from pboot._compat import (
     PydanticSchemaGenerationError,
     Undefined,
     annotation_is_pydantic_v1,
+    is_foreign_pydantic_model,
 )
 from pboot.datastructures import DefaultPlaceholder, DefaultType
-from pboot.exceptions import PbootDeprecationWarning, PydanticV1NotSupportedError
+from pboot.exceptions import (
+    ForeignModelError,
+    PbootDeprecationWarning,
+    PydanticV1NotSupportedError,
+)
 
 from .._compat import v2
 
@@ -64,6 +69,13 @@ def create_model_field(
         raise PydanticV1NotSupportedError(
             "pydantic.v1 models are no longer supported by Pboot."
             f" Please update the response model {type_!r}."
+        )
+    if is_foreign_pydantic_model(type_):
+        raise ForeignModelError(
+            f"{type_!r} 继承的是 pydantic.BaseModel，而 Pboot 的校验层是"
+            " pboot_validator（pydantic 的 fork），两套类型系统互不认。"
+            "把 `from pydantic import BaseModel` 改成"
+            " `from pboot_validator import BaseModel` 即可。"
         )
     field_info = field_info or FieldInfo(annotation=type_, default=default, alias=alias)
     try:

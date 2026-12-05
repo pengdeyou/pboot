@@ -799,7 +799,7 @@ class Pboot(PbootCompatMixin, Starlette):
                 For example, if you have a model like:
 
                 ```python
-                from pydantic import BaseModel
+                from pboot_validator import BaseModel
 
                 class Item(BaseModel):
                     name: str
@@ -2713,7 +2713,7 @@ class Pboot(PbootCompatMixin, Starlette):
 
         ```python
         from pboot import Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -3117,7 +3117,7 @@ class Pboot(PbootCompatMixin, Starlette):
 
         ```python
         from pboot import Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str
@@ -4718,7 +4718,7 @@ class Pboot(PbootCompatMixin, Starlette):
 
         ```python
         from pboot import Pboot
-        from pydantic import BaseModel
+        from pboot_validator import BaseModel
 
         class Item(BaseModel):
             name: str

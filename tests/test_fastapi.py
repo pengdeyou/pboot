@@ -1,6 +1,6 @@
 """The FastAPI native features that Pboot keeps."""
 
-from pydantic import BaseModel
+from pboot_validator import BaseModel
 
 from pboot import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
