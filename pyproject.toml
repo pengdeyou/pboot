@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "6.4.1"
+version = "6.4.2"
 description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -31,7 +31,7 @@ dependencies = [
     "pboot-typing>=1.1.0",
     "pboot-aio>=4.16.1",
     "pboot-validator>=2.2.0",
-    "pboot-view>=4.0.0",
+    "pboot-view>=4.1.0",
     "pboot-cli>=1.0.0",
 ]
 

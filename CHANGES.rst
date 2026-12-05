@@ -1,3 +1,17 @@
+Version 6.4.2
+-------------
+
+-   ``markupsafe`` is replaced by ``pboot.view.markup``: the dependency moves
+    from ``pboot-view``'s own requirements to an in-house module, so the only
+    third-party runtime dependency left in the whole stack is
+    ``pydantic-core``. ``pboot.core.json.tag`` imports ``Markup`` from
+    ``pboot.view.markup`` now.
+-   ``pboot-view`` floor raised to ``4.1.0``, the first release that ships
+    ``pboot.view.markup``.
+-   ``docs/templates.md``, ``docs/upgrade-from-flask.md`` and
+    ``tools/flask2pboot.py`` recommend ``pboot.view.markup`` instead of
+    ``markupsafe`` for manual escaping.
+
 Version 6.4.1
 -------------
 

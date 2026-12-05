@@ -75,7 +75,7 @@ app.jinja_env.filters["shout"] = shout
 避免 XSS。需要渲染原始 HTML 时用 `Markup`：
 
 ```python
-from markupsafe import Markup
+from pboot.view.markup import Markup
 
 render_template("index.html", content=Markup("<b>hi</b>"))
 ```

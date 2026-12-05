@@ -96,7 +96,7 @@ $ python tools/flask2pboot.py myproject/
   - 函数改为 async def
 
 以下 2 处需要手工确认：
-  ! myproject/app.py:42：.escape —— Pboot 没有 escape / Markup，请改用 markupsafe
+  ! myproject/app.py:42：.escape —— 改用 pboot.view.markup.escape
   ! myproject/app.py:88：.url_map —— Werkzeug 路由表，改用 app.routes
 ```
 
@@ -104,7 +104,7 @@ $ python tools/flask2pboot.py myproject/
 
 | Flask | Pboot 的做法 |
 | --- | --- |
-| `flask.escape` / `flask.Markup` | 改用 `markupsafe` |
+| `flask.escape` / `flask.Markup` | 改用 `pboot.view.markup` 的 `escape` / `Markup` |
 | `app.url_map`、`app.url_rule_class` | 改用 `app.routes` |
 | `app.wsgi_app` | 直接把应用交给 ASGI 服务器 |
 | `app.dispatch_request` / `process_response` / `preprocess_request` | 改用 `before_request` / `after_request` 钩子 |

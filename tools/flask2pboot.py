@@ -180,8 +180,8 @@ REQUEST_METHOD_REWRITES: dict[str, str] = {
 
 #: 需要手工处理的 Flask / Werkzeug 专有 API
 MANUAL_APIS: dict[str, str] = {
-    "escape": "Pboot 没有 escape / Markup，请改用 markupsafe",
-    "Markup": "Pboot 没有 escape / Markup，请改用 markupsafe",
+    "escape": "改用 pboot.view.markup 的 escape / Markup",
+    "Markup": "改用 pboot.view.markup 的 escape / Markup",
     "url_map": "Werkzeug 路由表，改用 app.routes",
     "url_map_class": "Werkzeug 路由表，改用 app.routes",
     "url_rule_class": "Werkzeug 路由表，改用 app.routes",

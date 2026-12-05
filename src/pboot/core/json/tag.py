@@ -48,7 +48,7 @@ from base64 import b64decode, b64encode
 from datetime import datetime
 from uuid import UUID
 
-from markupsafe import Markup
+from pboot.view.markup import Markup
 
 from pboot.core._internal.structures import http_date, parse_date
 
@@ -169,9 +169,9 @@ class TagBytes(JSONTag):
 
 
 class TagMarkup(JSONTag):
-    """Serialize anything matching the :class:`~markupsafe.Markup` API by
+    """Serialize anything matching the :class:`~pboot.view.markup.Markup` API by
     having a ``__html__`` method to the result of that method. Always
-    deserializes to an instance of :class:`~markupsafe.Markup`."""
+    deserializes to an instance of :class:`~pboot.view.markup.Markup`."""
 
     __slots__ = ()
     key = " m"
@@ -224,7 +224,7 @@ class TaggedJSONSerializer:
     * :class:`dict`
     * :class:`tuple`
     * :class:`bytes`
-    * :class:`~markupsafe.Markup`
+    * :class:`~pboot.view.markup.Markup`
     * :class:`~uuid.UUID`
     * :class:`~datetime.datetime`
     """
