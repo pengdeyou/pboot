@@ -48,6 +48,15 @@ _ASGI_INFO: dict[str, str] = {"version": "3.0", "spec_version": "2.4"}
 
 _HTTP_EXTENSIONS: dict[str, Any] = {"http.response.pathsend": {}}
 
+#: ``type(proto)`` -> 服务端是否支持只收 bytes 的响应调用。每请求省一次 getattr。
+_FAST_PROTO: dict[type, bool] = {}
+
+
+def _decode_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[str, str]]:
+    return [
+        (key.decode(_LATIN_1), value.decode(_LATIN_1)) for key, value in headers
+    ]
+
 #: RSGI WebSocket message kinds (``granian.rsgi.WebsocketMessageType``).
 _WS_CLOSE = 0
 _WS_BYTES = 1
@@ -222,8 +231,13 @@ class _Send:
         self._headers: list[tuple[str, str]] | None = None
         self._headers_bytes: list[tuple[bytes, bytes]] = []
         # pboot's server answers headers as bytes directly; upstream Granian only
-        # takes strings. Probing once per request is cheaper than decoding twice.
-        self._fast = getattr(proto, "response_bytes_b", None) is not None
+        # takes strings. The answer depends on the protocol type alone, so it is
+        # probed once per type instead of once per request.
+        cls = proto.__class__
+        fast = _FAST_PROTO.get(cls)
+        if fast is None:
+            fast = _FAST_PROTO[cls] = getattr(proto, "response_bytes_b", None) is not None
+        self._fast = fast
         self._stream: Any = None
         self._done = False
 
@@ -238,6 +252,31 @@ class _Send:
         self._done = True
         with contextlib.suppress(Exception):
             self._proto.response_empty(500, [("content-length", "0")])
+
+    def fast_json(
+        self, status: int, headers: list[tuple[bytes, bytes]], body: bytes
+    ) -> None:
+        """写出一条已经定下来的 JSON 响应：一次 FFI 调用，两条 ASGI 消息都不造。
+
+        只有 ``lean_app`` 在确认响应是精简 JSON、没有 background、没有流式时才走
+        这里；其余情况仍旧走 ``__call__`` 的通用路径。
+        """
+        self._status = status
+        self._headers_bytes = headers
+        self._headers = None
+        self._done = True
+        proto = self._proto
+        if self._fast:
+            if self._method == "HEAD":
+                proto.response_empty_b(status, headers)
+            else:
+                proto.response_bytes_b(status, headers, body)
+        else:
+            decoded = _decode_headers(headers)
+            if self._method == "HEAD":
+                proto.response_empty(status, decoded)
+            else:
+                proto.response_bytes(status, decoded, body)
 
     async def __call__(self, message: dict[str, Any]) -> None:
         kind = message["type"]

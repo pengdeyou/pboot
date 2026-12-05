@@ -192,6 +192,14 @@ def request_response(
             # ASGI 消息，省掉 Response.__call__ 那一帧（它每次都算一遍 websocket
             # 前缀、再判断一次 background）。
             if type(response) is _FastJSONResponse and response.background is None:
+                # RSGI 的 send 有直接写出的捷径：省掉两条 ASGI 消息字典和两次
+                # 分发。ASGI 服务器（以及带 streaming 的响应）走下面的通用路径。
+                fast_json = getattr(send, "fast_json", None)
+                if fast_json is not None:
+                    fast_json(
+                        response.status_code, response.raw_headers, response.body
+                    )
+                    return
                 await send(
                     {
                         "type": "http.response.start",
