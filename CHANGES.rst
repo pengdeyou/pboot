@@ -1,3 +1,11 @@
+Version 6.4.3
+-------------
+
+-   ``pboot --version`` reported the previous release. ``__version__`` was a
+    literal that had to be bumped by hand next to ``pyproject.toml``, and 6.4.2
+    missed it; it now reads the installed distribution metadata and only falls
+    back to a literal for a source checkout.
+
 Version 6.4.2
 -------------
 

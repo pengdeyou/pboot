@@ -1,6 +1,6 @@
 [project]
 name = "pboot"
-version = "6.4.2"
+version = "6.4.3"
 description = "An ASGI web framework with a Flask-style API and a FastAPI-style typed layer."
 readme = "README.md"
 license = "BSD-3-Clause"
