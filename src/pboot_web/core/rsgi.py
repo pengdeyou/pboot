@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import sys
 from typing import Any
 
@@ -50,6 +51,9 @@ _HTTP_EXTENSIONS: dict[str, Any] = {"http.response.pathsend": {}}
 
 #: ``type(proto)`` -> 服务端是否支持只收 bytes 的响应调用。每请求省一次 getattr。
 _FAST_PROTO: dict[type, bool] = {}
+
+#: ``PBOOT_RSGI_ENTRY=0`` 关掉「跳过 ``Pboot.__call__``」的捷径（排查用）。
+_NO_ENTRY_SKIP = os.environ.get("PBOOT_RSGI_ENTRY") == "0"
 
 
 def _decode_headers(headers: list[tuple[bytes, bytes]]) -> list[tuple[str, str]]:
@@ -343,12 +347,36 @@ class _Send:
             proto.response_bytes(self._status, self._str_headers(), body)
 
 
+def _http_entry(app: Any) -> Any:
+    """返回这条 HTTP 请求该调用的 ASGI 入口。
+
+    正常情况下 ``Pboot.__call__`` 只是转一手：检查 root_path（``build_scope`` 已经
+    按 ``app.root_path`` 填过）、判断要不要记遥测，然后交给中间件栈。没有配置遥测
+    时这一帧纯属白烧，直接指向中间件栈即可；配置了遥测就走原路，语义不变。
+    """
+    if _NO_ENTRY_SKIP:
+        return app
+    passthrough = app.__dict__.get("_rsgi_passthrough")
+    if passthrough is None:
+        try:
+            passthrough = not app._telemetry_enabled_cached()
+        except Exception:  # pragma: no cover - 非 Pboot 应用
+            passthrough = False
+        app.__dict__["_rsgi_passthrough"] = passthrough
+    if not passthrough:
+        return app
+    stack = app.middleware_stack
+    if stack is None:
+        stack = app.middleware_stack = app.build_middleware_stack()
+    return stack
+
+
 async def _http(app: Any, scope: Any, proto: Any) -> None:
     asgi_scope = build_scope(scope, app.root_path)
     asgi_scope["app"] = app
     send = _Send(proto, asgi_scope["method"])
     try:
-        await app(asgi_scope, _Body(proto), send)
+        await _http_entry(app)(asgi_scope, _Body(proto), send)
     finally:
         send.finalize()
 
